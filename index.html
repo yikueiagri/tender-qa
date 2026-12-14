@@ -90,6 +90,21 @@ textarea{resize:vertical;min-height:72px;line-height:1.5}
 .prep ul{margin:0;padding-left:1.2em}.prep li{margin:2px 0}
 .prep .avoid{color:var(--poor);margin-top:6px;font-size:15px}
 .prep .ref{color:var(--mute);font-size:14px;margin-top:4px}
+.sug{border-left:4px solid var(--field);background:light-dark(#eef5ef,#14221a);padding:10px 14px;border-radius:0 8px 8px 0;margin:0 0 12px}
+.sug h3{margin:0 0 6px;font:600 16px var(--serif);color:var(--field)}
+.sug ul{margin:0;padding-left:1.2em}
+.sug .avoid{color:var(--poor);margin-top:6px}
+.aist{font-size:15px;margin:0 0 10px;color:var(--mute)}.aist.warn{color:var(--poor)}
+.aist button{margin-left:8px;min-height:36px}
+.sheet2 .ac>button.hd{font-size:17px}
+.sheet2 .ac .bd{font-size:19px;line-height:1.55}
+.sheet2 .prep li,.sheet2 .sug li{margin:4px 0}
+.sheet2 .prep h3,.sheet2 .sug h3{font-size:17px}
+.sheet2 .ac:not(.cur) .bd{padding-top:0}
+.sheet2 .ac.done:not(.cur) .bd{display:none}
+.btn.follow{width:100%;min-height:56px;font-size:18px;margin:0 0 12px;background:var(--field);color:#fff;border-color:var(--field)}
+.plot .ai{font-size:12px;opacity:.85}
+#aiState{margin:4px 0 0;font-size:14px;color:var(--mute)}
 .suggest{font-size:14px;margin:-4px 0 10px;color:var(--mute)}
 .suggest button{border:1px solid var(--gold);background:transparent;border-radius:6px;padding:4px 10px;margin-left:6px;min-height:34px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -273,6 +288,7 @@ dialog.full #editor,dialog.full .menu{padding:16px}
     <div class="seats" id="seats" aria-label="提問委員（Alt+Shift+數字）"></div>
     <p class="step" id="stepCap">② 按下方「開始聽打」說出問題，或直接打字</p>
     <form class="cap" id="capForm"><textarea id="capIn" rows="2" autocomplete="off" enterkeyhint="done" aria-label="記題" placeholder="委員的問題會出現在這裡"></textarea><button class="btn pri" type="submit" id="capBtn">記成第 1 題</button></form>
+    <p id="aiState"></p>
     <details class="redl" id="redl" hidden><summary>紅線：不能退讓的事</summary><ol id="redlList"></ol></details>
     <div class="board" id="board"></div>
     <p class="hint" id="boardHint"></p>
@@ -470,7 +486,7 @@ function sanitize(o){if(!o||typeof o!=='object')throw new Error('bad');
  o.bank.forEach(b=>{['topic','keys','points','avoid','ref'].forEach(k=>b[k]=str(b[k]));b.cat=CAT[b.cat]?b.cat:''});
  o.qs=(Array.isArray(o.qs)?o.qs:[]).filter(q=>q&&typeof q==='object');const qm=remap(o.qs);
  const mem=v=>{v=str(v);return v==='主席'||/^\d{1,2}$/.test(v)?v:''};
- o.qs.forEach((q,i)=>{q.n=i+1;['topic','ask','answerer','answer','follow','role'].forEach(k=>q[k]=str(q[k]));q.member=mem(q.member);q.at=ts(q.at);
+ o.qs.forEach((q,i)=>{q.n=i+1;['topic','ask','answerer','answer','follow','role','brief','ai','aiAvoid','aiMsg'].forEach(k=>q[k]=str(q[k]));q.aiSt=['ok','err'].includes(q.aiSt)?q.aiSt:'';q.member=mem(q.member);q.at=ts(q.at);
   q.rate=['good','ok','poor','none'].includes(q.rate)?q.rate:'none';q.cat=CAT[q.cat]?q.cat:'';q.commit=!!q.commit;
   q.bankId=bm[q.bankId]&&o.bank.some(b=>b.id===bm[q.bankId])?bm[q.bankId]:'';q.mergeTo=qm[q.mergeTo]&&qm[q.mergeTo]!==q.id?qm[q.mergeTo]:''});
  o.tx=(Array.isArray(o.tx)?o.tx:[]).filter(e=>e&&typeof e==='object');remap(o.tx);
@@ -551,7 +567,7 @@ const groupOf=q=>{const r=rootOf(q);return S.qs.filter(x=>rootOf(x)===r)};
 function renderSeats(){const q=curQ();const cur=S.phase==='ask'?S.seat:(q?q.member:S.seat);const list=['主席'].concat(Array.from({length:Math.max(1,+S.meet.members||7)},(_,i)=>String(i+1)));
  $('#seats').innerHTML=list.map((m,i)=>`<button data-seat="${m}" aria-pressed="${String(cur)===m}" title="${i?'Alt+Shift+'+i:''}">${m==='主席'?'主席':'委員'+m}</button>`).join('');
  const red=S.redlines.split('\n').map(x=>x.trim()).filter(Boolean);$('#redl').hidden=!red.length;$('#redlList').innerHTML=red.map(x=>`<li>${esc(x)}</li>`).join('')}
-function setSeat(m){S.seat=m;const q=curQ();if(S.phase==='answer'&&q){q.member=m;S.seeded=false}save();renderSeats();renderBoard();renderEditor();renderTx();if(S.phase==='ask')$('#capIn').focus()}
+function setSeat(m){if(S.phase==='ask'&&S.seat&&S.seat!==m&&$('#capIn').value.trim())$('#capForm').requestSubmit();S.seat=m;const q=curQ();if(S.phase==='answer'&&q){q.member=m;S.seeded=false}save();renderSeats();renderBoard();renderEditor();renderTx();if(S.phase==='ask')$('#capIn').focus()}
 function groupsInOrder(){const done=new Set();const groups=[];
  S.qs.forEach(q=>{const r=rootOf(q);if(done.has(r))return;done.add(r);groups.push(groupOf(q))});
  const score=g=>Math.min(...g.map(q=>CATRANK[q.cat||'']));
@@ -559,19 +575,26 @@ function groupsInOrder(){const done=new Set();const groups=[];
 const gDone=g=>g.every(q=>q.rate!=='none');
 function renderSheet(){const el=$('#ansSheet');const gs=groupsInOrder();const left=gs.filter(g=>!gDone(g));
  if(!gs.length){el.innerHTML='<p class="empty">還沒有題目。先在「① 統問」記下委員的問題。</p>';return}
- el.innerHTML=`<div class="prog"><b>${left.length?'還有 '+left.length+' 組沒回答':'全部答完了'}</b><span style="color:var(--mute)">共 ${S.qs.length} 題，併成 ${gs.length} 組；強項先講、陷阱題放後面</span></div>`+
+ el.innerHTML=`<div class="prog"><b>${left.length?'還有 '+left.length+' 組沒回答':'全部答完了'}</b><span style="color:var(--mute)">共 ${S.qs.length} 題，併成 ${gs.length} 組；強項先講、陷阱題放後面</span></div><button class="btn follow" id="btnFollow">委員還有問題：回到聽打記題</button>`+
  gs.map((g,i)=>{const q0=g[0];const cur=g.some(q=>q.id===S.cur);const b=g.map(bankOf).find(Boolean);const st=gDone(g)?q0.rate:'none';
-  return`<div class="ac${cur?' cur':''}${gDone(g)?' done':''}"><button class="hd" data-g="${q0.id}"><span class="k">${i+1}</span><span>第 ${g.map(q=>q.n).join('、')} 題：${esc(q0.topic||q0.ask||'未命名')}<br><small style="color:var(--mute)">${g.map(q=>esc(memberName(q.member))).join('、')}${q0.cat?'，'+CAT[q0.cat]:''}${b?'':'，現場新題'}</small></span><span class="st ${st}">${st==='none'?'待回答':RATE[st]}</span></button>
-  ${cur?`<div class="bd">${g.map(q=>q.ask&&q.ask!==q.topic?`<p class="ask">${esc(memberName(q.member))}：${esc(q.ask)}</p>`:'').join('')}${b?prepHTML(b):'<p class="note" style="margin:0 0 10px">題庫沒有這題，看紅線再回答。</p>'}${q0.answer?`<div class="said">已記下的回答：${esc(q0.answer)}</div>`:'<p class="note" style="margin:0 0 10px">回答時按「開始聽打」，說的話會記在這組。</p>'}
+  return`<div class="ac${cur?' cur':''}${gDone(g)?' done':''}"><button class="hd" data-g="${q0.id}"><span class="k">${i+1}</span><span>第 ${g.map(q=>q.n).join('、')} 題：${esc(q0.brief||q0.topic||q0.ask||'未命名')}<br><small style="color:var(--mute)">${g.map(q=>esc(memberName(q.member))).join('、')}${q0.cat?'，'+CAT[q0.cat]:''}${b?'':'，現場新題'}</small></span><span class="st ${st}">${st==='none'?'待回答':RATE[st]}</span></button>
+  ${!cur?`<div class="bd">${sugHTML(g,b,false)}</div>`:''}${cur?`<div class="bd">${g.map(q=>q.ask&&q.ask!==q.topic?`<p class="ask">${esc(memberName(q.member))}：${esc(q.ask)}</p>`:'').join('')}${sugHTML(g,b,true)}${q0.answer?`<div class="said">已記下的回答：${esc(q0.answer)}</div>`:'<p class="note" style="margin:0 0 10px">回答時按「開始聽打」，說的話會記在這組。</p>'}
   <div class="rate">${[['good','順利'],['ok','尚可'],['poor','卡關']].map(([v,l])=>`<button data-v="${v}" aria-pressed="${st===v}">${l}</button>`).join('')}</div>
   <button class="btn edit" data-edit>補記回覆摘要／詳細</button></div>`:''}</div>`}).join('')}
+function sugHTML(g,b,full){const a=g.find(q=>q.aiSt==='ok'&&q.ai.trim());const busy=g.some(q=>aiPending.has(q.id));const er=g.find(q=>q.aiSt==='err');
+ const bankPart=b?prepHTML(b):'<p class="note" style="margin:0 0 10px">題庫沒有這題，看紅線再回答。</p>';
+ if(a){const pts=a.ai.split('\n').filter(x=>x.trim());
+  return`<div class="sug"><h3>AI 建議回答（看過題庫）</h3><ul>${pts.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${a.aiAvoid?`<div class="avoid">避免：${esc(a.aiAvoid)}</div>`:''}</div>`+(full&&b?`<details><summary>題庫原文</summary>${prepHTML(b)}</details>`:'')}
+ if(busy)return'<p class="aist">AI 分析中…先看題庫要點</p>'+bankPart;
+ if(er)return`<p class="aist warn">${esc(er.aiMsg||'AI 沒有完成')}，改用題庫比對${full?`<button class="btn" data-reai="${er.id}">再試一次</button>`:''}</p>`+bankPart;
+ return bankPart}
 function nextOpen(){const gs=groupsInOrder();const g=gs.find(g=>!gDone(g));if(g){S.cur=g[0].id}}
 function renderBoard(){renderSeats();const ans=S.phase==='answer';
  document.querySelectorAll('[data-phase]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.phase===S.phase));
- capLabel();$('#stepSeat').hidden=ans;$('#stepCap').hidden=ans;$('#capForm').hidden=ans;$('#seats').hidden=ans;$('#board').hidden=ans;$('#ansSheet').hidden=!ans;if(ans)renderSheet();
+ capLabel();renderAIState();$('#stepSeat').hidden=ans;$('#stepCap').hidden=ans;$('#capForm').hidden=ans;$('#seats').hidden=ans;$('#board').hidden=ans;$('#ansSheet').hidden=!ans;if(ans)renderSheet();
  $('#board').innerHTML=S.qs.map(q=>`<button class="plot ${q.rate}${q.id===S.cur?' cur':''}" data-q="${q.id}" aria-label="第${q.n}題，${esc(q.topic||'未命名')}，${RATE[q.rate]}">
   ${q.commit?'<span class="flag">新承諾</span>':(q.follow.trim()?'<span class="flag">待追蹤</span>':'')}
-  <span class="n">${q.n}${q.cat?`<span class="tag">${CAT[q.cat]}</span>`:''}</span><span class="who">${esc(memberName(q.member))}${q.mergeTo&&byId(q.mergeTo)?'，併第'+byId(q.mergeTo).n+'題':''}</span><span class="t">${esc(q.topic||q.ask||'（尚未記錄）')}</span><span class="bk">${bankOf(q)?'題庫：'+esc(bankOf(q).topic):'現場新題'}</span>
+  <span class="n">${q.n}${q.cat?`<span class="tag">${CAT[q.cat]}</span>`:''}</span><span class="who">${esc(memberName(q.member))}${q.mergeTo&&byId(q.mergeTo)?'，併第'+byId(q.mergeTo).n+'題':''}</span><span class="t">${esc(q.brief||q.topic||q.ask||'（尚未記錄）')}</span><span class="bk">${bankOf(q)?'題庫：'+esc(bankOf(q).topic):'現場新題'}</span>${aiTag(q)}
   <span class="meta"><span>${RATE[q.rate]}</span>${q.at?`<span class="dur">${mmss(qDur(q))}</span>`:''}</span></button>`).join('')+
   (S.phase==='ask'?'':`<button class="plot add" id="addQ">＋ 補一題<br><small>Alt+N</small></button>`);
  const none=S.qs.filter(q=>q.rate==='none').length;
@@ -730,11 +753,39 @@ function newQ(bankId){const b=bankId&&S.bank.find(x=>x.id===bankId);const prev=c
  const q={id:uid(),n:S.qs.length+1,at:Date.now(),member:S.seat||(prev&&!S.seeded?prev.member:''),topic:b?b.topic:'',ask:'',bankId:b?b.id:'',cat:b?b.cat||'':'',answerer:'',role:'',answer:'',rate:'none',follow:'',commit:false,mergeTo:''};
  S.qs.push(q);S.cur=q.id;S.seeded=false;spk='c';save();renderAll();showTab('live');openEd();
  setTimeout(()=>{const t=document.querySelector(b?'[data-k=ask]':'[data-k=topic]');t&&t.focus()},30)}
+const autoTopic=t=>t.length>18?t.slice(0,18)+'…':t;
+const aiPending=new Set();const aiQueue=[];let aiBusy=0,aiWarned=0;
+function aiTag(q){if(aiPending.has(q.id))return'<span class="ai">AI 分析中…</span>';if(q.aiSt==='ok')return'<span class="ai">AI 建議已備好</span>';if(q.aiSt==='err')return'<span class="ai">AI 沒完成，用題庫</span>';return''}
+function renderAIState(){const el=$('#aiState');if(!el)return;el.hidden=S.phase==='answer';
+ el.textContent=aiReady()?'AI 已開：記題後自動分析並參考題庫列出建議回答，可以接著記下一位委員。':'AI 未開：只用題庫關鍵字比對（選單 > AI 設定可開啟）。'}
+function aiFail(e){const m=String((e&&(e.message||e.code))||e||'');
+ if(e&&e.code==='not_granted')return'沒有允許這個頁面使用 Claude';
+ if(/credit|prepay|quota|billing|exhaust|RESOURCE_EXHAUSTED|rate_limited|429|402/i.test(m))return'AI 額度用完或超過次數限制';
+ if(/API key|API_KEY|PERMISSION|401|403/i.test(m))return'AI 金鑰無效或沒有權限';
+ if(!navigator.onLine||/Failed to fetch|NetworkError|network/i.test(m))return'連不上 AI（網路問題）';
+ return'AI 沒有完成'}
+function analyze(q){if(!q||!q.ask.trim()||!aiReady())return;q.aiSt='';q.aiMsg='';aiPending.add(q.id);aiQueue.push(q.id);pumpAI()}
+function pumpAI(){while(aiBusy<2&&aiQueue.length){const id=aiQueue.shift();const q=byId(id);if(!q){aiPending.delete(id);continue}aiBusy++;runAnalyze(q).finally(()=>{aiBusy--;aiPending.delete(id);save();renderBoard();pumpAI()})}}
+async function runAnalyze(q){
+ const bank=S.bank.map((b,i)=>`[${i+1}] ${b.topic}（${CAT[b.cat]||'未分類'}）\n要點：${b.points.replace(/\n/g,'；')}\n避免：${b.avoid||'無'}`).join('\n').slice(0,12000);
+ const prompt=`${ctxText()}\n\n事先準備的題庫：\n${bank||'（空）'}\n\n評選委員剛才的提問（語音轉文字，可能有錯字）：${q.ask}\n\n請用繁體中文，只回傳一個 JSON 物件，不要其他文字：{"brief":"15字內的問題簡述","bank":對應的題庫編號（沒有就填0）,"cat":"bonus|practical|trap","points":["廠商可以直接講的回答要點，2到4點，每點40字內"],"avoid":"一句不要說的話，沒有就空字串"}。回答要點以題庫為主，不可新增建議書以外的承諾、人力、金額或期程；題庫沒有的數字寫「＿＿」讓人現場補。`;
+ try{const t=await askAI(prompt);const a=t.indexOf('{'),z=t.lastIndexOf('}');if(a<0||z<a)throw new Error('format');const o=JSON.parse(t.slice(a,z+1));
+  if(!byId(q.id))return;
+  const pts=(Array.isArray(o.points)?o.points:String(o.points||'').split('\n')).map(x=>String(x).replace(/^[・\-\*\s\d.、]+/,'').trim()).filter(Boolean).slice(0,6);
+  if(!pts.length)throw new Error('format');
+  q.ai=pts.join('\n');q.aiAvoid=String(o.avoid||'').slice(0,120);q.brief=String(o.brief||'').trim().slice(0,30);
+  const bi=parseInt(o.bank,10);const b=bi>0&&S.bank[bi-1];
+  if(b&&!q.bankId){q.bankId=b.id;if(!q.cat)q.cat=b.cat||'';const same=S.qs.find(x=>x!==q&&x.bankId===b.id&&!x.mergeTo);if(same&&!q.mergeTo&&!S.qs.some(x=>x.mergeTo===q.id))q.mergeTo=same.id}
+  if(!q.cat&&CAT[o.cat])q.cat=o.cat;
+  if(q.brief&&q.topic===autoTopic(q.ask))q.topic=q.brief;
+  q.aiSt='ok';q.aiMsg=''}
+ catch(e){if(!byId(q.id))return;q.aiSt='err';q.aiMsg=e&&e.message==='format'?'AI 回傳的格式無法讀取':aiFail(e);
+  if(Date.now()-aiWarned>15000){aiWarned=Date.now();toast(q.aiMsg+'：第 '+q.n+' 題改用題庫比對')}}}
 function matchBank(txt){let best=null,sc=0;S.bank.forEach(b=>{const s=(b.keys+','+b.topic).split(/[,，、]/).map(k=>k.trim()).filter(k=>k.length>1&&txt.includes(k)).length;if(s>sc){sc=s;best=b}});return best}
 $('#capForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#capIn');const t=inp.value.trim();if(!t){toast(listening?'還沒聽到內容，請委員說完再按':'先按「開始聽打」或打字');return}
  const b=matchBank(t);const same=b&&S.qs.find(x=>x.bankId===b.id&&!x.mergeTo);
- const q={id:uid(),n:S.qs.length+1,at:Date.now(),member:S.seat||'',topic:t.length>18?t.slice(0,18)+'…':t,ask:t,bankId:b?b.id:'',cat:b?b.cat||'':'',answerer:'',role:'',answer:'',rate:'none',follow:'',commit:false,mergeTo:same?same.id:''};
- S.qs.push(q);S.cur=q.id;S.seeded=false;S.tx.push({id:uid(),at:Date.now(),side:'c',who:memberName(q.member),text:t,qid:q.id});save();inp.value='';renderHead();renderLive();capLabel();if(!listening)inp.blur();
+ const q={id:uid(),n:S.qs.length+1,at:Date.now(),member:S.seat||'',topic:autoTopic(t),ask:t,brief:'',ai:'',aiAvoid:'',aiMsg:'',aiSt:'',bankId:b?b.id:'',cat:b?b.cat||'':'',answerer:'',role:'',answer:'',rate:'none',follow:'',commit:false,mergeTo:same?same.id:''};
+ S.qs.push(q);S.cur=q.id;S.seeded=false;S.tx.push({id:uid(),at:Date.now(),side:'c',who:memberName(q.member),text:t,qid:q.id});save();inp.value='';analyze(q);renderHead();renderLive();capLabel();if(!listening)inp.blur();
  toast(same?'第 '+q.n+' 題和第 '+same.n+' 題同一題庫，已併題（可在下方取消）':b?'第 '+q.n+' 題對應題庫：'+b.topic:'第 '+q.n+' 題是現場新題')});
 function capLabel(){const b=$('#capBtn');if(!b)return;const has=$('#capIn').value.trim();b.textContent='記成第 '+(S.qs.length+1)+' 題';b.classList.toggle('ready',!!has);
  const s1=$('#stepSeat');if(s1)s1.textContent=S.seat?'① '+(S.seat==='主席'?'主席':'委員'+S.seat)+' 發問中（點別人可切換）':'① 誰在問？點委員'}
@@ -742,7 +793,9 @@ $('#capIn').addEventListener('input',capLabel);
 $('#capIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#capForm').requestSubmit()}});
 function setPhase(ph){S.phase=ph;if(ph==='answer'){if(!S.meet.answerAt)S.meet.answerAt=Date.now();nextOpen()}save();renderLive();if(ph==='ask')$('#capIn').focus()}
 document.querySelectorAll('[data-phase]').forEach(b=>b.onclick=()=>setPhase(b.dataset.phase));
-$('#ansSheet').addEventListener('click',e=>{if(e.target.closest('[data-edit]'))return openEd();const h=e.target.closest('[data-g]');if(h){S.cur=h.dataset.g;save();renderLive();return}
+$('#ansSheet').addEventListener('click',e=>{if(e.target.closest('[data-edit]'))return openEd();
+ if(e.target.closest('#btnFollow')){if(listening&&sr){sr.stop();setMic(false)}setPhase('ask');window.scrollTo(0,0);if(SRok()&&!listening&&S.meet.consent&&!isArtifact)$('#btnMic').click();toast('點發問的委員，接著聽打或打字');return}
+ const ra=e.target.closest('[data-reai]');if(ra){const q=byId(ra.dataset.reai);if(q){if(!aiReady()){toast('AI 未開，請到選單 > AI 設定');return}analyze(q);renderLive()}return}const h=e.target.closest('[data-g]');if(h){S.cur=h.dataset.g;save();renderLive();return}
  const rb=e.target.closest('.rate button');if(rb)rate(rb.dataset.v)});
 function renumber(){S.qs.forEach((q,i)=>q.n=i+1)}
 function rate(v){const q=curQ();if(!q)return;const nv=q.rate===v?'none':v;const g=groupOf(q);g.forEach(x=>x.rate=nv);S.seeded=false;save();renderBoard();renderHead();
@@ -828,7 +881,7 @@ function aiLabel(){if(isArtifact)return AI.sample?'AI：Claude':'AI：無法使�
  if(!AI.key)return'AI 設定';if(!navigator.onLine)return'AI：離線暫停';return'AI：'+AI.model}
 function renderAIBtn(){const b=$('#btnAI');b.textContent=aiLabel();const g=aiEngine()==='gemini';
 
- if($('#aiPredict'))$('#aiPredict').hidden=!aiReady();if($('#aiReview'))renderReview()}
+ renderAIState();if($('#aiPredict'))$('#aiPredict').hidden=!aiReady();if($('#aiReview'))renderReview()}
 function persistAI(){try{localStorage.setItem(AIKEY,JSON.stringify({model:AI.model,stt:AI.stt,key:AI.remember?AI.key:''}))}catch(_){}
  try{if(AI.remember||!AI.key)sessionStorage.removeItem(AIKEY);else sessionStorage.setItem(AIKEY,AI.key)}catch(_){}}
 async function gemini(model,parts,signalText){
