@@ -2,6 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://generativelanguage.googleapis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1d3a2a">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -454,7 +455,28 @@ function defaultChecklist(){return[
  '創新服務的說法與建議書一致',
  '委員指正的用字（如「本縣」）已列入工作計畫書修正',
  '機關正式會議紀錄送達後，與本紀錄逐題核對'].map(t=>({id:uid(),t,done:false}))}
-function norm(o){o.meet=Object.assign({limitMin:0},o.meet);o.bg=Object.assign({rfp:'',proposal:'',glossary:''},o.bg);
+function sanitize(o){if(!o||typeof o!=='object')throw new Error('bad');
+ const str=v=>v==null?'':String(v);const num=(v,d)=>Number.isFinite(+v)&&v!==null&&v!==''?+v:d;const ts=v=>Number.isFinite(+v)&&+v>0?+v:null;
+ const okId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(v);const remap=(arr)=>{const m={};arr.forEach(x=>{const old=x.id;if(!okId(old)||m[old])x.id=uid();m[old]=x.id});return m};
+ o.meet=Object.assign({},o.meet);const M=o.meet;['name','agency','company','date','place','chair','ours','recorder'].forEach(k=>M[k]=str(M[k]));
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(M.date))M.date=todayIso();M.members=Math.min(30,Math.max(1,Math.round(num(M.members,7))));M.presentMin=Math.max(0,num(M.presentMin,10));M.limitMin=Math.max(0,Math.round(num(M.limitMin,0)));
+ ['startAt','endAt','answerAt'].forEach(k=>M[k]=ts(M[k]));M.consent=!!M.consent;
+ o.bank=(Array.isArray(o.bank)?o.bank:[]).filter(b=>b&&typeof b==='object');const bm=remap(o.bank);
+ o.bank.forEach(b=>{['topic','keys','points','avoid','ref'].forEach(k=>b[k]=str(b[k]));b.cat=CAT[b.cat]?b.cat:''});
+ o.qs=(Array.isArray(o.qs)?o.qs:[]).filter(q=>q&&typeof q==='object');const qm=remap(o.qs);
+ const mem=v=>{v=str(v);return v==='主席'||/^\d{1,2}$/.test(v)?v:''};
+ o.qs.forEach((q,i)=>{q.n=i+1;['topic','ask','answerer','answer','follow','role'].forEach(k=>q[k]=str(q[k]));q.member=mem(q.member);q.at=ts(q.at);
+  q.rate=['good','ok','poor','none'].includes(q.rate)?q.rate:'none';q.cat=CAT[q.cat]?q.cat:'';q.commit=!!q.commit;
+  q.bankId=bm[q.bankId]&&o.bank.some(b=>b.id===bm[q.bankId])?bm[q.bankId]:'';q.mergeTo=qm[q.mergeTo]&&qm[q.mergeTo]!==q.id?qm[q.mergeTo]:''});
+ o.tx=(Array.isArray(o.tx)?o.tx:[]).filter(e=>e&&typeof e==='object');remap(o.tx);
+ o.tx.forEach(e=>{e.at=ts(e.at)||Date.now();e.side=e.side==='o'?'o':'c';e.who=str(e.who);e.text=str(e.text);e.qid=qm[e.qid]||null});
+ o.cur=qm[o.cur]||null;o.seat=mem(o.seat);o.phase=o.phase==='answer'?'answer':'ask';o.seeded=!!o.seeded;
+ if(o.bg&&typeof o.bg==='object'){const g=o.bg;o.bg={rfp:str(g.rfp),proposal:str(g.proposal),glossary:str(g.glossary)}}else delete o.bg;
+ if(o.redlines!==undefined)o.redlines=str(o.redlines);if(o.review!==undefined)o.review=str(o.review);
+ if(Array.isArray(o.sos))o.sos=o.sos.filter(x=>x&&typeof x==='object').map(x=>({t:str(x.t),q:str(x.q)}));else delete o.sos;
+ if(Array.isArray(o.checklist)){o.checklist=o.checklist.filter(x=>x&&typeof x==='object');remap(o.checklist);o.checklist.forEach(c=>{c.t=str(c.t);c.done=!!c.done})}else delete o.checklist;
+ o.v=1;return o}
+function norm(o){sanitize(o);o.meet=Object.assign({limitMin:0},o.meet);o.bg=Object.assign({rfp:'',proposal:'',glossary:''},o.bg);
  if(typeof o.redlines!=='string')o.redlines='';
  if(!Array.isArray(o.sos))o.sos=[];if(!Array.isArray(o.checklist))o.checklist=[];if(typeof o.review!=='string')o.review='';
  o.bank.forEach(b=>{if(b.cat===undefined)b.cat=''});
