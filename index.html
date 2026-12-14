@@ -438,12 +438,7 @@ const roc=iso=>{if(!iso)return'';const[y,m,d]=iso.split('-').map(Number);return(
 const todayIso=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 
 const PUBLIC=/\.github\.io$/.test(location.hostname)||/[?&]public\b/.test(location.search);
-function publicBank(){return[
- {id:'g1',cat:'trap',topic:'公司規模與執行能力',keys:'資本額,員工,人數,人力,規模,執行能力,人手',points:'過去履約經驗：＿＿\n團隊分工：計畫主持人、專案經理、專案助理＿＿人\n需要時的專業分工與支援人力：＿＿',avoid:'不要承諾建議書以外的人力',ref:''},
- {id:'g2',cat:'practical',topic:'過去實績',keys:'實績,經驗,案子,案件,過去,其他',points:'相同或類似案件：＿＿（年度、機關）\n成果與驗收情形：＿＿',avoid:'不要只回答「沒有」',ref:''},
- {id:'g3',cat:'trap',topic:'創新服務',keys:'創新,加值,特色',points:'創新服務內容：＿＿\n交付成果與驗收方式：＿＿',avoid:'不要在現場新增建議書沒有的承諾',ref:''},
- {id:'g4',cat:'practical',topic:'期程與工作安排',keys:'期程,進度,時程,工期,來不及',points:'關鍵查核點：＿＿\n風險與備案：＿＿',avoid:'不要承諾提前完成機關才能決定的事項',ref:''},
- {id:'g5',cat:'practical',topic:'經費合理性',keys:'經費,預算,價格,報價,費用,便宜',points:'經費結構：＿＿\n實作結算項目：＿＿',avoid:'不要在現場議價或改總價',ref:''}]}
+function publicBank(){return[]}
 function defaultBank(){return publicBank()}
 function seed(){return{v:1,meet:{name:'',agency:'',company:'',date:todayIso(),place:'',chair:'',members:7,ours:'',recorder:'',presentMin:10,startAt:null,endAt:null,consent:false},bank:defaultBank(),qs:[],tx:[],cur:null,seeded:false}}
 
@@ -460,8 +455,8 @@ function defaultChecklist(){return[
  '委員指正的用字（如「本縣」）已列入工作計畫書修正',
  '機關正式會議紀錄送達後，與本紀錄逐題核對'].map(t=>({id:uid(),t,done:false}))}
 function norm(o){o.meet=Object.assign({limitMin:0},o.meet);o.bg=Object.assign({rfp:'',proposal:'',glossary:''},o.bg);
- if(typeof o.redlines!=='string')o.redlines='不承諾建議書以外的人力、場次或經費\n不在現場議價或調整總價\n不承諾機關才能決定的結果（例如核定、通過）';
- if(!Array.isArray(o.sos))o.sos=defaultSos();if(!Array.isArray(o.checklist))o.checklist=defaultChecklist();if(typeof o.review!=='string')o.review='';
+ if(typeof o.redlines!=='string')o.redlines='';
+ if(!Array.isArray(o.sos))o.sos=[];if(!Array.isArray(o.checklist))o.checklist=[];if(typeof o.review!=='string')o.review='';
  o.bank.forEach(b=>{if(b.cat===undefined)b.cat=''});
  o.qs.forEach(q=>{if(q.cat===undefined)q.cat=(o.bank.find(b=>b.id===q.bankId)||{}).cat||'';if(q.mergeTo===undefined)q.mergeTo='';if(q.role===undefined)q.role=''});
  if(!o.phase)o.phase='ask';if(o.seat===undefined)o.seat='';return o}
@@ -511,13 +506,15 @@ const THKEY='yikuei-tender-qa-theme';const THEMES=['auto','light','dark'];const 
 let theme='auto';try{theme=localStorage.getItem(THKEY)||'auto'}catch(_){}
 function applyTheme(){const r=document.documentElement;if(theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',theme);$('#btnTheme').textContent=THL[theme]}
 $('#btnTheme').onclick=()=>{theme=THEMES[(THEMES.indexOf(theme)+1)%3];try{localStorage.setItem(THKEY,theme)}catch(_){}applyTheme()};
-function renderSos(){$('#sosCards').innerHTML=S.sos.map((x,i)=>`<button data-sos="${i}"><b>${esc(x.t)}</b>${esc(x.q)}</button>`).join('');
- $('#sosEdit').innerHTML=S.sos.map((x,i)=>`<div style="margin-bottom:10px"><input type="text" data-sost="${i}" value="${esc(x.t)}" style="margin-bottom:4px"><textarea data-sosq="${i}" rows="2">${esc(x.q)}</textarea></div>`).join('')}
+function sosCardsHTML(){const c=S.sos.map((x,i)=>x.q.trim()?`<button data-sos="${i}"><b>${esc(x.t)}</b>${esc(x.q)}</button>`:'').join('');
+ return c||'<p style="margin:0">還沒有急救句。到「選單 → 題庫與準備」寫下忘詞時可以念的句子。</p>'}
+function renderSos(){while(S.sos.length<3)S.sos.push({t:'',q:''});$('#sosCards').innerHTML=sosCardsHTML();
+ $('#sosEdit').innerHTML=S.sos.map((x,i)=>`<div style="margin-bottom:10px"><input type="text" data-sost="${i}" value="${esc(x.t)}" placeholder="情境，例如：爭取整理時間" style="margin-bottom:4px"><textarea data-sosq="${i}" rows="2">${esc(x.q)}</textarea></div>`).join('')}
 $('#btnSos').onclick=()=>{const p=$('#sos');p.hidden=!p.hidden;$('#btnSos').setAttribute('aria-expanded',!p.hidden)};
 $('#sosCards').addEventListener('click',async e=>{const b=e.target.closest('[data-sos]');if(!b)return;const t=S.sos[+b.dataset.sos].q;
  try{await navigator.clipboard.writeText(t);toast('已複製')}catch(_){toast('無法複製，請直接照著念')}});
 $('#sosEdit').addEventListener('input',e=>{const i=e.target.dataset.sost??e.target.dataset.sosq;if(i===undefined)return;
- if(e.target.dataset.sost!==undefined)S.sos[+i].t=e.target.value;else S.sos[+i].q=e.target.value;save();$('#sosCards').innerHTML=S.sos.map((x,j)=>`<button data-sos="${j}"><b>${esc(x.t)}</b>${esc(x.q)}</button>`).join('')});
+ if(e.target.dataset.sost!==undefined)S.sos[+i].t=e.target.value;else S.sos[+i].q=e.target.value;save();$('#sosCards').innerHTML=sosCardsHTML()});
 function qDur(q){if(!q.at)return 0;const i=S.qs.indexOf(q);const nx=S.qs.slice(i+1).find(x=>x.at);return(nx?nx.at:(S.meet.endAt||Date.now()))-q.at}
 
 /* ---------- board ---------- */
