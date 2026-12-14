@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d3a2a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="評選答詢">
+<title>評選會答詢紀錄</title>
+<meta name="claude:search" content="評選會現場答詢與會議紀錄工具。採統問統答：委員一次問完時快速記題並自動對應題庫、併題，統答時依建議順序逐組回答；每位委員的提問是一格田區，依回答順利、尚可、卡關上色，一眼看出哪裡卡住；點選題目可看事先準備的回答要點與避免說法，並記錄回答摘要與逐字稿。可離線使用、自動存檔，並輸出正式會議紀錄、逐字稿與備份檔；連網時可選用 AI 建議回答、整理摘要與錄音轉逐字稿。">
+<style>
+/*
+VOICE  formal and calm: a working record for a government tender hearing, read at a glance under pressure
+IDEA   the field map (田區圖): every question is a plot, planted in the colour of how the answer went
+PICTURE the plot board itself, full width under the paddy-green band
+COLOUR deep paddy green field, white paper, rice-gold for the current plot; green / amber / brick for outcomes, hatched for not yet rated
+TYPE   system serif (Noto Serif TC / 新細明體) for titles and the minutes, system sans for controls; offline, no web fonts
+LAYOUT band → board → editor (left) + transcript (right); stacks under 900px
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f1f4ee,#0f1511);--paper:light-dark(#ffffff,#18211b);--ink:light-dark(#17201a,#e6ece4);
+--line:light-dark(#d5ddd2,#2c3a30);--field:#1d3a2a;--field2:#2a4d39;--gold:#b8892a;
+--good:#2e7d4b;--ok:#c48f12;--poor:#ad3a2e;--none:light-dark(#c8d0c5,#3a473e);
+--serif:"Noto Serif TC","Source Han Serif TC","Songti TC","PMingLiU","MingLiU",serif;
+--sans:"Noto Sans TC","Source Han Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+:root{--mute:light-dark(#5c6a60,#9fb0a4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.band{background:var(--field);color:#f3f1e6;padding:14px max(3vw,14px) 0}
+.top{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-end;justify-content:space-between}
+.top h1{font:600 clamp(20px,2.4vw,28px)/1.15 var(--serif);margin:0;text-wrap:balance}
+.top .sub{font-size:14px;color:#c9d6c8;margin-top:2px}
+.clock{display:flex;align-items:center;gap:10px}
+.clock b{font:600 28px/1 var(--serif);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.clock small{display:block;font-size:13px;color:#c9d6c8}
+.btn{min-height:40px;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--paper);font-size:15px}
+.btn:hover{border-color:var(--gold)}
+.btn.pri{background:var(--field);color:#fff;border-color:var(--field)}
+.band .btn{background:transparent;color:#f3f1e6;border-color:#6f8f7a}
+.band .btn.go{background:var(--gold);border-color:var(--gold);color:#1b1404;font-weight:600}
+.tally{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:15px;align-items:center}
+.tally span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:3px;display:inline-block;flex:none}
+.sw.good{background:var(--good)}.sw.ok{background:var(--ok)}.sw.poor{background:var(--poor)}
+.sw.none{background:repeating-linear-gradient(135deg,#8fa293 0 2px,transparent 2px 5px);border:1px solid #8fa293}
+nav.tabs{display:flex;gap:2px;margin-top:12px;overflow-x:auto}
+nav.tabs button{background:transparent;border:0;color:#c9d6c8;padding:10px 16px;border-radius:8px 8px 0 0;font-size:15px;white-space:nowrap;min-height:44px}
+nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);font-weight:600}
+main{padding:16px max(3vw,14px) 40px;max-width:1500px;margin:0 auto}
+.view[hidden]{display:none}
+/* the plot board */
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:16px}
+.plot{position:relative;text-align:left;border:0;border-radius:6px;padding:10px 12px 12px;min-height:104px;color:#fff;display:flex;flex-direction:column;gap:2px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.plot.good{background:var(--good)}.plot.ok{background:var(--ok);color:#1d1503}.plot.poor{background:var(--poor)}
+.plot.none{background:var(--paper) repeating-linear-gradient(135deg,var(--none) 0 1px,transparent 1px 11px);color:var(--ink);border:1px solid var(--line)}
+.plot.cur{outline:4px solid var(--gold);outline-offset:2px}
+.plot .n{font:600 26px/1 var(--serif)}
+.plot .who{font-size:13px;opacity:.9}
+.plot .t{font-size:15px;font-weight:600;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.plot .meta{margin-top:auto;font-size:13px;opacity:.9;display:flex;gap:8px;flex-wrap:wrap}
+.plot .flag{position:absolute;top:8px;right:10px;font-size:12px;padding:1px 6px;border-radius:4px;background:rgba(0,0,0,.28);color:#fff}
+.plot.add{background:transparent;border:2px dashed var(--line);color:var(--mute);align-items:center;justify-content:center;font-size:16px}
+.plot.add:hover{border-color:var(--gold);color:var(--ink)}
+.hint{font-size:14px;color:var(--mute);margin:-6px 0 14px}
+.work{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px}
+.panel h2{font:600 20px/1.2 var(--serif);margin:0 0 12px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.panel h2 small{font:14px var(--sans);color:var(--mute)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px 14px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute);margin-bottom:10px}
+label.f>span{color:var(--mute)}
+input[type=text],input[type=date],input[type=number],select,textarea{width:100%;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:light-dark(#fff,#111a14);color:var(--ink)}
+textarea{resize:vertical;min-height:72px;line-height:1.5}
+.rate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 12px}
+.rate button{min-height:52px;border-radius:8px;border:2px solid var(--line);background:var(--paper);font-size:17px;font-weight:600}
+.rate button[data-v=good][aria-pressed=true]{background:var(--good);border-color:var(--good);color:#fff}
+.rate button[data-v=ok][aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#1d1503}
+.rate button[data-v=poor][aria-pressed=true]{background:var(--poor);border-color:var(--poor);color:#fff}
+.rate small{display:block;font-weight:400;font-size:13px;opacity:.8}
+.prep{border-left:4px solid var(--gold);background:light-dark(#fbf7ec,#211d12);padding:10px 14px;border-radius:0 8px 8px 0;margin:0 0 12px}
+.prep h3{margin:0 0 6px;font:600 16px var(--serif)}
+.prep ul{margin:0;padding-left:1.2em}.prep li{margin:2px 0}
+.prep .avoid{color:var(--poor);margin-top:6px;font-size:15px}
+.prep .ref{color:var(--mute);font-size:14px;margin-top:4px}
+.suggest{font-size:14px;margin:-4px 0 10px;color:var(--mute)}
+.suggest button{border:1px solid var(--gold);background:transparent;border-radius:6px;padding:4px 10px;margin-left:6px;min-height:34px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;margin-bottom:10px}
+.chk input{width:20px;height:20px}
+/* transcript */
+.tx{max-height:58vh;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:4px 10px;margin-bottom:10px;background:light-dark(#fafbf8,#121a15)}
+.tx .e{display:grid;grid-template-columns:4.6em 5.4em minmax(0,1fr) auto;gap:6px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px;align-items:start}
+.tx .e:last-child{border-bottom:0}
+.tx time{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px;padding-top:2px}
+.tx .s{font-weight:600;font-size:14px}.tx .s.c{color:var(--poor)}.tx .s.o{color:var(--good)}
+.tx .x{border:0;background:transparent;color:var(--mute);min-width:32px;min-height:32px}
+.tx [contenteditable]{outline:none;border-radius:4px}.tx [contenteditable]:focus{background:light-dark(#fff6dd,#2b2512)}
+.tx .ghost{color:var(--mute);font-style:italic;padding:6px 0}
+.empty{color:var(--mute);padding:16px 4px;font-size:15px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--paper);padding:6px 12px;min-height:40px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--field);color:#fff}
+.txin{display:flex;gap:8px;margin-top:8px}
+.txin input{flex:1}
+.mic[aria-pressed=true]{background:var(--poor);color:#fff;border-color:var(--poor)}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+/* bank */
+.bank{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+@media(max-width:400px){.bank{grid-template-columns:minmax(0,1fr)}}
+/* minutes preview */
+.sheet{background:#fff;color:#111;max-width:860px;margin:0 auto;padding:clamp(18px,4vw,48px);border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.status{font-size:14px;color:var(--mute);margin:8px 0}
+.status.warn{color:var(--poor)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);max-width:460px;padding:20px}
+dialog::backdrop{background:rgba(10,20,14,.55)}
+dialog h3{margin:0 0 8px;font:600 20px var(--serif)}
+.aiout{border:1px dashed var(--gold);border-radius:8px;padding:10px 14px;margin:0 0 12px;white-space:pre-wrap;font-size:15px;background:light-dark(#fffdf6,#1d1a10)}
+.aiout .h{font-weight:600;font-size:14px;color:var(--mute);margin-bottom:4px;white-space:normal;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.btn.ai{border-color:var(--gold)}.btn:disabled{opacity:.5;cursor:not-allowed}
+#aiDlg{max-width:560px;width:calc(100% - 24px)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lim{display:inline-flex;align-items:center;gap:4px;font-size:14px;color:#c9d6c8}
+.lim button{min-width:34px;min-height:34px;border-radius:6px;border:1px solid #6f8f7a;background:transparent;color:#f3f1e6}
+.clock b.crit{color:#ffb4a8}.clock b.over{color:#ff8a7a}
+@keyframes pulse{50%{opacity:.35}}.clock b.crit{animation:pulse 1s infinite}
+@media(prefers-reduced-motion:reduce){.clock b.crit{animation:none}}
+.sos{background:var(--field2);color:#f3f1e6;padding:12px max(3vw,14px)}
+.sos .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;max-width:1500px;margin:0 auto}
+.sos button{text-align:left;background:rgba(0,0,0,.18);border:1px solid #6f8f7a;border-radius:8px;color:#f3f1e6;padding:10px 12px;font-size:16px;line-height:1.5}
+.sos button b{display:block;color:#e7c77a;font-size:14px;margin-bottom:2px}
+.seats{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.seats button{min-height:40px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);background:var(--paper);font-size:15px}
+.seats button[aria-pressed=true]{background:var(--field);color:#fff;border-color:var(--field)}
+.redl{margin:0 0 12px;font-size:15px;border:1px solid light-dark(#e6c3bd,#5a2a24);background:light-dark(#fdf3f1,#261513);border-radius:8px;padding:8px 12px}
+.redl summary{cursor:pointer;color:var(--poor);font-weight:600}
+.redl ol{margin:6px 0 0;padding-left:1.4em}
+.tag{display:inline-block;font-size:12px;padding:0 6px;border-radius:4px;background:rgba(0,0,0,.25);color:#fff;margin-left:4px;vertical-align:middle}
+.plot.none .tag{background:var(--field);}
+.order{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.order button{display:grid;grid-template-columns:2.4em 1fr auto;gap:10px;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:10px 12px;font-size:15px;align-items:center}
+.order button .k{font:600 20px var(--serif)}
+.order button.cur{outline:3px solid var(--gold)}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:8px}
+.meter i{display:block;height:100%;width:0;background:var(--good)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;max-width:1100px;margin:0 auto 16px}
+.stats .big{font:600 32px/1.1 var(--serif)}
+.stats ul{margin:6px 0 0;padding-left:1.2em;font-size:15px}
+.ck{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;margin:4px 0}
+.ck input[type=checkbox]{width:20px;height:20px}
+.warnbox{border-left:4px solid var(--poor);padding:6px 12px;background:light-dark(#fdf3f1,#261513);border-radius:0 8px 8px 0;font-size:15px}
+.phase{display:inline-flex;border:2px solid var(--field);border-radius:10px;overflow:hidden}
+.phase button{border:0;background:var(--paper);padding:8px 16px;min-height:46px;font-size:16px;font-weight:600}
+.phase button[aria-pressed=true]{background:var(--field);color:#fff}
+.cap{display:flex;gap:8px;margin:0 0 12px}.cap[hidden]{display:none}
+.cap input{flex:1;font-size:18px;padding:12px 14px;border:2px solid var(--gold);border-radius:8px}
+.cap .btn{min-height:50px;font-size:16px}
+.plot .bk{font-size:12px;opacity:.85}
+.sheet2 .prog{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:15px}
+.ac{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--paper)}
+.ac>button.hd{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;border:0;background:transparent;padding:10px 12px;font-size:15px;align-items:center}
+.ac .k{font:600 22px var(--serif)}
+.ac.cur{border:3px solid var(--gold)}
+.ac.done{opacity:.7}
+.ac .st{font-size:14px;padding:2px 8px;border-radius:4px;white-space:nowrap}
+.ac .st.good{background:var(--good);color:#fff}.ac .st.ok{background:var(--ok);color:#1d1503}.ac .st.poor{background:var(--poor);color:#fff}.ac .st.none{border:1px dashed var(--mute);color:var(--mute)}
+.ac .bd{padding:0 14px 12px}
+.ac .ask{font-size:17px;margin:0 0 8px}
+.ttl{min-width:0;flex:1 1 260px}
+.band{padding-bottom:12px}
+.top{align-items:center}
+.clock{flex-wrap:wrap}
+.phase{display:flex;width:100%;margin-bottom:10px}.phase button{flex:1;min-height:56px;font-size:18px}
+.tally{color:var(--mute);margin:0 0 10px;font-size:14px}
+.seats{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.seats button{flex:none;min-height:48px;min-width:64px;font-size:16px}
+.cap input{min-height:56px}.cap .btn{min-height:56px;min-width:80px}
+.txp>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center}
+.txp>summary::-webkit-details-marker{display:none}
+.txp>summary::after{content:'點開';margin-left:auto;font-size:14px;color:var(--mute)}.txp[open]>summary::after{content:'收合'}
+.txp[open]>summary{margin-bottom:10px}
+main{padding-bottom:130px}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--field);padding:8px max(3vw,10px) calc(8px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(0,0,0,.2)}
+.dock .meter{margin:0 auto 6px;max-width:900px;background:rgba(255,255,255,.2)}
+.dockrow{display:flex;gap:8px;max-width:900px;margin:0 auto}
+.dockrow .btn{flex:1;min-height:58px;font-size:18px;font-weight:600;background:rgba(255,255,255,.1);color:#fff;border-color:#6f8f7a}
+.dockrow .btn.rec{flex:1.4;background:#fff;color:var(--poor);border-color:#fff}
+.dockrow .btn[aria-pressed=true]{background:var(--poor);color:#fff;border-color:var(--poor)}
+.sos{position:fixed;left:0;right:0;bottom:calc(82px + env(safe-area-inset-bottom));z-index:6;max-height:60vh;overflow-y:auto;box-shadow:0 -2px 12px rgba(0,0,0,.3)}
+dialog.full{width:min(760px,100%);max-width:760px;max-height:92dvh;padding:0}
+dialog.full .dlghd{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--paper);border-bottom:1px solid var(--line);font:600 18px var(--serif)}
+dialog.full #editor,dialog.full .menu{padding:16px}
+.menu{display:flex;flex-direction:column;gap:8px}
+.menu>button{min-height:54px;text-align:left;padding:0 16px;font-size:17px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.menu>button[aria-selected=true]{border-color:var(--gold);border-width:2px}
+.limrow{display:flex;justify-content:space-between;align-items:center;min-height:54px;padding:0 16px;border:1px solid var(--line);border-radius:10px;font-size:17px}
+.limrow .lim{color:var(--ink);font-size:16px;gap:8px}.limrow .lim button{min-width:44px;min-height:44px;border-color:var(--line);color:var(--ink);font-size:20px}
+.ac .edit{margin-top:10px;min-height:48px;width:100%}
+.ac>button.hd{min-height:56px}
+.ac .rate button{min-height:60px;font-size:19px}
+@media(max-width:600px){
+ .band{padding:10px 12px}.top h1{font-size:18px}.top .sub{display:none}
+ .clock b{font-size:24px}.clock small{font-size:12px}.clock .btn{min-height:44px}
+ main{padding:12px 10px 140px}
+ .board{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .plot{min-height:86px;padding:8px 10px}.plot .n{font-size:22px}.plot .bk{display:none}
+ dialog.full{margin:0;width:100%;max-height:100dvh;height:100dvh;border-radius:0;border:0}
+ .tx .e{grid-template-columns:4.2em minmax(0,1fr) auto}.tx .e time{grid-row:1}.tx .e .s{grid-column:2;grid-row:1}.tx .e .x{grid-column:3;grid-row:1}.tx .e [contenteditable]{grid-column:1/-1;grid-row:2}
+}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--field);color:#fff;padding:10px 18px;border-radius:8px;font-size:15px;z-index:9;opacity:0;transition:opacity .2s}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+#print{display:none}
+@media print{body{background:#fff}.band,main,.toast{display:none!important}#print{display:block}@page{size:A4;margin:16mm 15mm}}
+/* minutes document styles (shared with the downloaded file) */
+.mn{font:12pt/1.6 var(--serif);color:#111}
+.mn h1{font-size:17pt;text-align:center;margin:0 0 4px;font-weight:700}
+.mn .sub{text-align:center;margin:0 0 18px;font-size:11pt}
+.mn h2{font-size:13pt;margin:18px 0 6px}.mn p b{font-weight:700}.mn h1+.sub+p{margin-top:0}
+.mn p{margin:4px 0}
+.mn table{width:100%;border-collapse:collapse;font-size:10.5pt;margin-top:4px}
+.mn th,.mn td{border:1px solid #444;padding:5px 7px;vertical-align:top;text-align:left}
+.mn th{background:#eef1ec;font-weight:700}
+.mn td.st{white-space:nowrap;font-weight:700}
+.mn .foot{margin-top:28px;display:flex;justify-content:space-between;gap:20px;font-size:11pt}
+.mn .disc{font-size:9.5pt;color:#555;margin-top:16px}
+.mn tr{break-inside:avoid}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="top">
+    <div class="ttl">
+      <h1 id="hTitle">評選會答詢紀錄</h1>
+      <div class="sub" id="hSub"></div>
+    </div>
+    <div class="clock">
+      <div><b id="clk">00:00</b><small id="clkLbl">答詢尚未開始</small></div>
+      <button class="btn go" id="btnStart">開始答詢</button>
+      <button class="btn" id="btnBack" hidden>回到現場</button>
+      <button class="btn menu" id="btnMenu" aria-haspopup="dialog">選單</button>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist" hidden>
+    <button role="tab" data-tab="live" aria-selected="true">統問統答</button>
+    <button role="tab" data-tab="bank" aria-selected="false">題庫與準備</button>
+    <button role="tab" data-tab="minutes" aria-selected="false">會議紀錄</button>
+    <button role="tab" data-tab="info" aria-selected="false">會議資訊與備份</button>
+  </nav>
+</header>
+
+<section class="sos" id="sos" hidden><div class="cards" id="sosCards"></div></section>
+<main>
+  <section class="view" id="v-live">
+    <div class="phase" role="group" aria-label="階段"><button data-phase="ask" aria-pressed="true">① 統問：記題</button><button data-phase="answer" aria-pressed="false">② 統答：回答</button></div>
+    <div class="tally" id="tally" aria-label="回答情形統計"></div>
+    <div class="seats" id="seats" aria-label="提問委員（Alt+Shift+數字）"></div>
+    <form class="cap" id="capForm"><input type="text" id="capIn" autocomplete="off" enterkeyhint="next" aria-label="快速記題" placeholder="點委員，一句話記下問題"><button class="btn pri" type="submit">記下</button></form>
+    <details class="redl" id="redl" hidden><summary>紅線：不能退讓的事</summary><ol id="redlList"></ol></details>
+    <div class="board" id="board"></div>
+    <p class="hint" id="boardHint"></p>
+    <div class="panel sheet2" id="ansSheet" hidden></div>
+    <details class="panel txp" id="txPanel">
+      <summary><h2 style="display:inline;margin:0">逐字稿 <small id="txCount"></small></h2></summary>
+        <div class="row" style="justify-content:space-between">
+          <div class="seg" role="group" aria-label="逐字稿範圍">
+            <button data-scope="q" aria-pressed="true">本題</button>
+            <button data-scope="all" aria-pressed="false">全部</button>
+          </div>
+          <div class="row">
+            <label class="btn ai" id="btnAudioTx" hidden style="display:inline-flex;align-items:center">錄音檔轉逐字稿<input type="file" id="audioFile" accept="audio/*,.webm,.m4a,.mp3,.wav" hidden></label>
+          </div>
+        </div>
+        <label class="chk" id="autoTxWrap" hidden style="margin:8px 0 0"><input type="checkbox" id="autoTx"> 錄音時每 15 秒自動轉寫成逐字稿（用 AI）</label>
+        <div class="tx" id="tx" style="margin-top:10px"></div>
+        <div class="row">
+          <span style="font-size:14px;color:var(--mute)">發言：</span>
+          <div class="seg" role="group" aria-label="發言人">
+            <button data-spk="c" aria-pressed="true" id="spkC">委員</button>
+            <button data-spk="o" aria-pressed="false" id="spkO">我方</button>
+          </div>
+          <span style="font-size:13px;color:var(--mute)">Alt+S 切換</span>
+        </div>
+        <form class="txin" id="txForm">
+          <input type="text" id="txInput" placeholder="輸入一句話，按 Enter 記下（自動加時間）" aria-label="逐字稿輸入" autocomplete="off">
+          <button class="btn pri" type="submit">記下</button>
+        </form>
+        <p class="note" id="micNote"></p>
+    </details>
+  </section>
+
+  <section class="view" id="v-bank" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <p class="hint" style="margin:0">題庫是事先準備的「可能被問的題目」。現場點選題目後，回答要點會出現在編輯區上方，紅字是不要說的話。</p>
+      <button class="btn pri" id="btnAddBank">新增題庫</button>
+    </div>
+    <div class="bank" id="bankList"></div>
+    <div class="work" style="margin-top:16px">
+      <div class="panel">
+        <h2>背景資料 <small id="bgCount"></small></h2>
+        <p class="note" style="margin:0 0 10px">給 AI 押題和建議回答參考。可以貼上，或匯入 .txt／.md／.csv／.json 檔。</p>
+        <label class="f"><span>招標規範／評選須知／評分項目重點</span><textarea data-bg="rfp" rows="5"></textarea></label>
+        <label class="f"><span>服務建議書章節與頁碼索引（例：P.12｜人力配置）</span><textarea data-bg="proposal" rows="5"></textarea></label>
+        <label class="f"><span>專有名詞（逗號分隔，也給語音轉寫用）</span><input type="text" data-bg="glossary"></label>
+        <div class="row">
+          <label class="btn" style="display:inline-flex;align-items:center">匯入檔案到規範欄<input type="file" id="bgFile" data-to="rfp" accept=".txt,.md,.csv,.json,text/*" hidden></label>
+          <label class="btn" style="display:inline-flex;align-items:center">匯入檔案到建議書欄<input type="file" id="bgFile2" data-to="proposal" accept=".txt,.md,.csv,.json,text/*" hidden></label>
+          <button class="btn ai" id="aiPredict" hidden>AI 押題（產生預測題庫）</button>
+        </div>
+        <div id="predictOut"></div>
+      </div>
+      <div>
+        <div class="panel">
+          <h2>紅線清單</h2>
+          <p class="note" style="margin:0 0 10px">整場都不能退讓的事，一行一條。現場會顯示在看板上方。</p>
+          <textarea id="redInput" rows="5"></textarea>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <h2>急救句</h2>
+          <p class="note" style="margin:0 0 10px">按上方「急救句」叫出，點一下複製。</p>
+          <div id="sosEdit"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-minutes" hidden>
+    <div class="row" style="justify-content:center;margin-bottom:12px">
+      <button class="btn pri" id="btnPrint">列印／存成 PDF</button>
+      <button class="btn" id="btnDlMin">下載會議紀錄（HTML）</button>
+      <button class="btn" id="btnDlTx">下載逐字稿（TXT）</button>
+      <button class="btn" id="btnDlCsv">下載提問表（CSV）</button>
+      <button class="btn" id="btnDlMd">下載會後報告（Markdown）</button>
+    </div>
+    <p class="status" id="minNote" style="text-align:center"></p>
+    <div class="stats" id="stats"></div>
+    <div class="work" style="max-width:1100px;margin:0 auto 16px">
+      <div class="panel"><h2>簽認檢核清單 <small>機關會議紀錄送來時逐項核對</small></h2><div id="ckList"></div><button class="btn" id="ckAdd" style="margin-top:8px">新增一項</button></div>
+      <div class="panel"><h2>AI 會後復盤</h2><p class="note" style="margin:0 0 10px" id="reviewNote">依全部提問、回答情形和題庫，整理表現、卡關原因和下次要改的地方。</p><button class="btn ai" id="aiReview">產生復盤</button><div id="reviewOut" style="margin-top:10px"></div></div>
+    </div>
+    <div class="sheet"><div class="mn" id="minutes"></div></div>
+  </section>
+
+  <section class="view" id="v-info" hidden>
+    <div class="panel" style="max-width:900px">
+      <h2>會議資訊</h2>
+      <div id="infoForm"></div>
+    </div>
+    <div class="panel" style="max-width:900px;margin-top:16px">
+      <h2>存檔與備份</h2>
+      <p class="status" id="saveState"></p>
+      <div class="row">
+        <button class="btn pri" id="btnBackup">下載備份（JSON）</button>
+        <label class="btn" style="display:inline-flex;align-items:center">匯入備份<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
+        <button class="btn" id="btnNew">開新會議（保留題庫與準備資料）</button>
+      </div>
+      <p class="note">資料自動存在這台電腦的瀏覽器裡，換電腦或清除瀏覽紀錄就會不見。會議結束請立刻下載備份，並把會議紀錄存成 PDF。</p>
+    </div>
+  </section>
+</main>
+
+<nav class="dock" aria-label="主要操作">
+  <div class="meter" id="meter" hidden title="麥克風音量"><i id="meterFill"></i></div>
+  <div class="dockrow">
+    <button class="btn mic rec" id="btnRec" aria-pressed="false" hidden>● 錄音</button>
+    <button class="btn mic" id="btnMic" aria-pressed="false" hidden>語音聽打</button>
+    <button class="btn" id="btnSos" aria-expanded="false">急救句</button>
+  </div>
+</nav>
+
+<dialog id="edDlg" class="full">
+  <div class="dlghd"><b>題目詳細</b><button class="btn pri" id="edClose">完成</button></div>
+  <div id="editor"></div>
+</dialog>
+
+<dialog id="menuDlg" class="full">
+  <div class="dlghd"><b>選單</b><button class="btn" id="menuClose">關閉</button></div>
+  <div class="menu">
+    <button data-go="live">統問統答（現場）</button>
+    <button data-go="bank">題庫與準備</button>
+    <button data-go="minutes">會議紀錄與匯出</button>
+    <button data-go="info">會議資訊與備份</button>
+    <button id="btnAI">AI 設定</button>
+    <button id="btnTheme">顯示：自動</button>
+    <div class="limrow">答詢時間上限<span class="lim"><button id="limDec" aria-label="上限減 1 分鐘">−</button><span id="limTxt"></span><button id="limInc" aria-label="上限加 1 分鐘">＋</button></span></div>
+  </div>
+</dialog>
+
+<div id="print" class="mn"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<dialog id="aiDlg">
+  <h3>AI 設定（選用）</h3>
+  <p id="aiMode" style="margin:0 0 12px;font-size:15px"></p>
+  <div id="aiGem">
+    <label class="f"><span>Google Gemini API 金鑰</span><input type="password" id="aiKey" autocomplete="off" placeholder="AIza…"></label>
+    <label class="chk"><input type="checkbox" id="aiRemember"> 記住在這台電腦的瀏覽器（不勾選則關掉網頁就清除）</label>
+    <div class="grid2">
+      <label class="f"><span>文字模型（建議回答、整理摘要）</span><input type="text" id="aiModel" list="aiModels"></label>
+      <label class="f"><span>語音轉文字模型（錄音檔轉逐字稿）</span><input type="text" id="aiStt" list="aiModels"></label>
+    </div>
+    <datalist id="aiModels"></datalist>
+    <p class="note" style="margin-top:0">金鑰只存在這個瀏覽器，不會放進備份檔或會議紀錄。按「測試連線」會向 Google 讀取你的金鑰能用的模型清單。</p>
+    <p class="status" id="aiTest"></p>
+  </div>
+  <div class="row" style="justify-content:space-between;margin-top:8px">
+    <button class="btn" id="aiClear" style="color:var(--poor)">清除金鑰</button>
+    <div class="row"><button class="btn" id="aiPing">測試連線</button><button class="btn pri" id="aiSave">儲存</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlg">
+  <h3 id="dlgT"></h3>
+  <p id="dlgB" style="margin:0 0 16px"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" id="dlgNo">取消</button>
+    <button class="btn pri" id="dlgYes">確定</button>
+  </div>
+</dialog>
+
+<script>
+{
+const KEY='yikuei-tender-qa-v1';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const RATE={good:'順利',ok:'尚可',poor:'卡關',none:'未標記'};
+const pad=n=>String(n).padStart(2,'0');
+const hms=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
+const mmss=ms=>{const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+':'+pad(s%60)};
+const roc=iso=>{if(!iso)return'';const[y,m,d]=iso.split('-').map(Number);return(y-1911)+'年'+m+'月'+d+'日'};
+const todayIso=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+
+const PUBLIC=/\.github\.io$/.test(location.hostname)||/[?&]public\b/.test(location.search);
+function publicBank(){return[
+ {id:'g1',cat:'trap',topic:'公司規模與執行能力',keys:'資本額,員工,人數,人力,規模,執行能力,人手',points:'過去履約經驗：＿＿\n團隊分工：計畫主持人、專案經理、專案助理＿＿人\n需要時的專業分工與支援人力：＿＿',avoid:'不要承諾建議書以外的人力',ref:''},
+ {id:'g2',cat:'practical',topic:'過去實績',keys:'實績,經驗,案子,案件,過去,其他',points:'相同或類似案件：＿＿（年度、機關）\n成果與驗收情形：＿＿',avoid:'不要只回答「沒有」',ref:''},
+ {id:'g3',cat:'trap',topic:'創新服務',keys:'創新,加值,特色',points:'創新服務內容：＿＿\n交付成果與驗收方式：＿＿',avoid:'不要在現場新增建議書沒有的承諾',ref:''},
+ {id:'g4',cat:'practical',topic:'期程與工作安排',keys:'期程,進度,時程,工期,來不及',points:'關鍵查核點：＿＿\n風險與備案：＿＿',avoid:'不要承諾提前完成機關才能決定的事項',ref:''},
+ {id:'g5',cat:'practical',topic:'經費合理性',keys:'經費,預算,價格,報價,費用,便宜',points:'經費結構：＿＿\n實作結算項目：＿＿',avoid:'不要在現場議價或改總價',ref:''}]}
+function defaultBank(){return publicBank()}
+function seed(){return{v:1,meet:{name:'',agency:'',company:'',date:todayIso(),place:'',chair:'',members:7,ours:'',recorder:'',presentMin:10,startAt:null,endAt:null,consent:false},bank:defaultBank(),qs:[],tx:[],cur:null,seeded:false}}
+
+const CAT={bonus:'強項',practical:'實務',trap:'陷阱'};const CATRANK={bonus:1,practical:2,'':2.5,trap:3};
+const ROLES=['主講人主答','計畫主持人補充','專案經理補充','主管拍板'];
+function defaultSos(){return[
+ {t:'爭取整理時間',q:'謝謝各位委員的指教。容我把幾位委員相近的問題整理一下，依序向各位說明。'},
+ {t:'沒聽清楚、需要確認',q:'抱歉，想跟委員確認一下，您關心的是〇〇的哪一部分？讓我回答得更精準。'},
+ {t:'被要求建議書以外的事',q:'謝謝委員提醒。在契約和建議書的範圍內，我們會〇〇；細節在得標後的工作計畫書與鈞府確認。'}]}
+function defaultChecklist(){return[
+ '本公司每一項回覆都在服務建議書與契約範圍內',
+ '現場新承諾已列入工作計畫書，或已向機關說明不另承諾',
+ '創新服務的說法與建議書一致',
+ '委員指正的用字（如「本縣」）已列入工作計畫書修正',
+ '機關正式會議紀錄送達後，與本紀錄逐題核對'].map(t=>({id:uid(),t,done:false}))}
+function norm(o){o.meet=Object.assign({limitMin:0},o.meet);o.bg=Object.assign({rfp:'',proposal:'',glossary:''},o.bg);
+ if(typeof o.redlines!=='string')o.redlines='不承諾建議書以外的人力、場次或經費\n不在現場議價或調整總價\n不承諾機關才能決定的結果（例如核定、通過）';
+ if(!Array.isArray(o.sos))o.sos=defaultSos();if(!Array.isArray(o.checklist))o.checklist=defaultChecklist();if(typeof o.review!=='string')o.review='';
+ o.bank.forEach(b=>{if(b.cat===undefined)b.cat=''});
+ o.qs.forEach(q=>{if(q.cat===undefined)q.cat=(o.bank.find(b=>b.id===q.bankId)||{}).cat||'';if(q.mergeTo===undefined)q.mergeTo='';if(q.role===undefined)q.role=''});
+ if(!o.phase)o.phase='ask';if(o.seat===undefined)o.seat='';return o}
+let S;let saveOk=true;let lastSave=null;
+function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);if(o&&o.v===1)return o}}catch(e){saveOk=false}return seed()}
+let saveT;
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saveOk=true;lastSave=Date.now()}catch(e){saveOk=false}renderSaveState()},250)}
+S=norm(load());
+
+const isArtifact=typeof window.claude?.use==='function';
+let caps={dl:null,dict:null};
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2400)}
+function ask(title,body,yes='確定'){return new Promise(res=>{const d=$('#dlg');$('#dlgT').textContent=title;$('#dlgB').textContent=body;$('#dlgYes').textContent=yes;
+ const done=v=>{d.close();$('#dlgYes').onclick=$('#dlgNo').onclick=null;res(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false);
+ try{d.showModal()}catch(e){res(true)}})}
+
+const curQ=()=>S.qs.find(q=>q.id===S.cur);
+const bankOf=q=>q&&S.bank.find(b=>b.id===q.bankId);
+const memberName=m=>m?(m==='主席'?'主席':'委員'+m):'委員未記';
+let spk='c',scope='q';
+
+/* ---------- header ---------- */
+function renderHead(){
+ const m=S.meet;$('#hTitle').textContent=m.name||'評選會答詢紀錄';
+ $('#hSub').textContent=[m.agency,roc(m.date)+'評選會',m.place].filter(Boolean).join('，');
+ const c={good:0,ok:0,poor:0,none:0};S.qs.forEach(q=>c[q.rate]++);
+ const fol=S.qs.filter(q=>q.follow.trim()||q.commit).length;
+ $('#tally').innerHTML=`<span>${S.qs.length} 題</span>`+['good','ok','poor','none'].map(k=>`<span><i class="sw ${k}"></i>${RATE[k]} ${c[k]}</span>`).join('')+`<span>待追蹤 ${fol}</span>`;
+ const b=$('#btnStart');
+ if(!m.startAt){b.textContent='開始答詢';b.hidden=false}
+ else if(!m.endAt){b.textContent='結束答詢';b.hidden=false}
+ else{b.textContent='繼續答詢';b.hidden=false}
+ tick();
+}
+function tick(){const m=S.meet;let lbl='答詢尚未開始',ms=0;
+ if(m.startAt){ms=(m.endAt||Date.now())-m.startAt;lbl=m.endAt?'答詢已結束（'+hms(m.startAt)+'–'+hms(m.endAt)+'）':'答詢進行中，'+hms(m.startAt)+' 開始'}
+ const c=$('#clk');c.className='';const lim=(+m.limitMin||0)*60000;
+ if(lim){const left=lim-ms;if(left>=0){c.textContent=mmss(left);lbl='剩餘時間｜'+lbl;if(left<60000&&m.startAt&&!m.endAt)c.className='crit'}else{c.textContent='+'+mmss(-left);c.className='over';lbl='已超過上限｜'+lbl}}
+ else c.textContent=mmss(ms);
+ $('#limTxt').textContent=lim?'上限 '+m.limitMin+' 分':'不設上限';$('#clkLbl').textContent=lbl;
+ const q=curQ();const el=document.querySelector('.plot.cur .dur');if(el&&q&&q.at)el.textContent=mmss(qDur(q))}
+setInterval(tick,1000);
+$('#limDec').onclick=()=>{S.meet.limitMin=Math.max(0,(+S.meet.limitMin||0)-1);save();tick()};
+$('#limInc').onclick=()=>{S.meet.limitMin=(+S.meet.limitMin||0)+1;save();tick()};
+const THKEY='yikuei-tender-qa-theme';const THEMES=['auto','light','dark'];const THL={auto:'顯示：自動',light:'顯示：淺色',dark:'顯示：深色'};
+let theme='auto';try{theme=localStorage.getItem(THKEY)||'auto'}catch(_){}
+function applyTheme(){const r=document.documentElement;if(theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',theme);$('#btnTheme').textContent=THL[theme]}
+$('#btnTheme').onclick=()=>{theme=THEMES[(THEMES.indexOf(theme)+1)%3];try{localStorage.setItem(THKEY,theme)}catch(_){}applyTheme()};
+function renderSos(){$('#sosCards').innerHTML=S.sos.map((x,i)=>`<button data-sos="${i}"><b>${esc(x.t)}</b>${esc(x.q)}</button>`).join('');
+ $('#sosEdit').innerHTML=S.sos.map((x,i)=>`<div style="margin-bottom:10px"><input type="text" data-sost="${i}" value="${esc(x.t)}" style="margin-bottom:4px"><textarea data-sosq="${i}" rows="2">${esc(x.q)}</textarea></div>`).join('')}
+$('#btnSos').onclick=()=>{const p=$('#sos');p.hidden=!p.hidden;$('#btnSos').setAttribute('aria-expanded',!p.hidden)};
+$('#sosCards').addEventListener('click',async e=>{const b=e.target.closest('[data-sos]');if(!b)return;const t=S.sos[+b.dataset.sos].q;
+ try{await navigator.clipboard.writeText(t);toast('已複製')}catch(_){toast('無法複製，請直接照著念')}});
+$('#sosEdit').addEventListener('input',e=>{const i=e.target.dataset.sost??e.target.dataset.sosq;if(i===undefined)return;
+ if(e.target.dataset.sost!==undefined)S.sos[+i].t=e.target.value;else S.sos[+i].q=e.target.value;save();$('#sosCards').innerHTML=S.sos.map((x,j)=>`<button data-sos="${j}"><b>${esc(x.t)}</b>${esc(x.q)}</button>`).join('')});
+function qDur(q){if(!q.at)return 0;const i=S.qs.indexOf(q);const nx=S.qs.slice(i+1).find(x=>x.at);return(nx?nx.at:(S.meet.endAt||Date.now()))-q.at}
+
+/* ---------- board ---------- */
+const byId=id=>S.qs.find(q=>q.id===id);
+const rootOf=q=>q.mergeTo&&byId(q.mergeTo)?q.mergeTo:q.id;
+const groupOf=q=>{const r=rootOf(q);return S.qs.filter(x=>rootOf(x)===r)};
+function renderSeats(){const q=curQ();const cur=S.phase==='ask'?S.seat:(q?q.member:S.seat);const list=['主席'].concat(Array.from({length:Math.max(1,+S.meet.members||7)},(_,i)=>String(i+1)));
+ $('#seats').innerHTML=list.map((m,i)=>`<button data-seat="${m}" aria-pressed="${String(cur)===m}" title="${i?'Alt+Shift+'+i:''}">${m==='主席'?'主席':'委員'+m}</button>`).join('');
+ const red=S.redlines.split('\n').map(x=>x.trim()).filter(Boolean);$('#redl').hidden=!red.length;$('#redlList').innerHTML=red.map(x=>`<li>${esc(x)}</li>`).join('')}
+function setSeat(m){S.seat=m;const q=curQ();if(S.phase==='answer'&&q){q.member=m;S.seeded=false}save();renderSeats();renderBoard();renderEditor();renderTx();if(S.phase==='ask')$('#capIn').focus()}
+function groupsInOrder(){const done=new Set();const groups=[];
+ S.qs.forEach(q=>{const r=rootOf(q);if(done.has(r))return;done.add(r);groups.push(groupOf(q))});
+ const score=g=>Math.min(...g.map(q=>CATRANK[q.cat||'']));
+ return groups.sort((a,b)=>score(a)-score(b)||a[0].n-b[0].n)}
+const gDone=g=>g.every(q=>q.rate!=='none');
+function renderSheet(){const el=$('#ansSheet');const gs=groupsInOrder();const left=gs.filter(g=>!gDone(g));
+ if(!gs.length){el.innerHTML='<p class="empty">還沒有題目。先在「① 統問」記下委員的問題。</p>';return}
+ el.innerHTML=`<div class="prog"><b>${left.length?'還有 '+left.length+' 組沒回答':'全部答完了'}</b><span style="color:var(--mute)">共 ${S.qs.length} 題，併成 ${gs.length} 組；強項先講、陷阱題放後面</span></div>`+
+ gs.map((g,i)=>{const q0=g[0];const cur=g.some(q=>q.id===S.cur);const b=g.map(bankOf).find(Boolean);const st=gDone(g)?q0.rate:'none';
+  return`<div class="ac${cur?' cur':''}${gDone(g)?' done':''}"><button class="hd" data-g="${q0.id}"><span class="k">${i+1}</span><span>第 ${g.map(q=>q.n).join('、')} 題：${esc(q0.topic||q0.ask||'未命名')}<br><small style="color:var(--mute)">${g.map(q=>esc(memberName(q.member))).join('、')}${q0.cat?'，'+CAT[q0.cat]:''}${b?'':'，現場新題'}</small></span><span class="st ${st}">${st==='none'?'待回答':RATE[st]}</span></button>
+  ${cur?`<div class="bd">${g.map(q=>q.ask&&q.ask!==q.topic?`<p class="ask">${esc(memberName(q.member))}：${esc(q.ask)}</p>`:'').join('')}${b?prepHTML(b):'<p class="note" style="margin:0 0 10px">題庫沒有這題，看紅線再回答。</p>'}
+  <div class="rate">${[['good','順利'],['ok','尚可'],['poor','卡關']].map(([v,l])=>`<button data-v="${v}" aria-pressed="${st===v}">${l}</button>`).join('')}</div>
+  <button class="btn edit" data-edit>補記回覆摘要／詳細</button></div>`:''}</div>`}).join('')}
+function nextOpen(){const gs=groupsInOrder();const g=gs.find(g=>!gDone(g));if(g){S.cur=g[0].id}}
+function renderBoard(){renderSeats();const ans=S.phase==='answer';
+ document.querySelectorAll('[data-phase]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.phase===S.phase));
+ $('#capForm').hidden=ans;$('#seats').hidden=ans;$('#board').hidden=ans;$('#ansSheet').hidden=!ans;if(ans)renderSheet();
+ $('#board').innerHTML=S.qs.map(q=>`<button class="plot ${q.rate}${q.id===S.cur?' cur':''}" data-q="${q.id}" aria-label="第${q.n}題，${esc(q.topic||'未命名')}，${RATE[q.rate]}">
+  ${q.commit?'<span class="flag">新承諾</span>':(q.follow.trim()?'<span class="flag">待追蹤</span>':'')}
+  <span class="n">${q.n}${q.cat?`<span class="tag">${CAT[q.cat]}</span>`:''}</span><span class="who">${esc(memberName(q.member))}${q.mergeTo&&byId(q.mergeTo)?'，併第'+byId(q.mergeTo).n+'題':''}</span><span class="t">${esc(q.topic||q.ask||'（尚未記錄）')}</span><span class="bk">${bankOf(q)?'題庫：'+esc(bankOf(q).topic):'現場新題'}</span>
+  <span class="meta"><span>${RATE[q.rate]}</span>${q.at?`<span class="dur">${mmss(qDur(q))}</span>`:''}</span></button>`).join('')+
+  (S.phase==='ask'?'':`<button class="plot add" id="addQ">＋ 補一題<br><small>Alt+N</small></button>`);
+ const none=S.qs.filter(q=>q.rate==='none').length;
+ $('#boardHint').textContent=S.phase==='ask'?(S.qs.length?'委員問完按「② 統答」，會自動併題、排好回答順序。點格子可補細節。':'點委員，記一句話，按 Enter 接著記下一題。'):S.seeded?'':
+  (none?`還有 ${none} 題沒標記回答情形。`:'每一題都已標記。');
+}
+
+/* ---------- editor ---------- */
+function memberOpts(sel){let o=`<option value="">未記</option><option value="主席"${sel==='主席'?' selected':''}>主席</option>`;
+ for(let i=1;i<=Math.max(1,+S.meet.members||7);i++)o+=`<option value="${i}"${String(sel)===String(i)?' selected':''}>委員${i}</option>`;return o}
+function bankOpts(sel){return`<option value="">（不在題庫，臨時題）</option>`+S.bank.map(b=>`<option value="${b.id}"${b.id===sel?' selected':''}>${esc(b.topic)}</option>`).join('')}
+function prepHTML(b){if(!b)return'';const pts=b.points.split('\n').filter(s=>s.trim());
+ return`<div class="prep"><h3>準備好的回答要點：${esc(b.topic)}</h3><ul>${pts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>${b.avoid?`<div class="avoid">避免：${esc(b.avoid)}</div>`:''}${b.ref?`<div class="ref">出處：${esc(b.ref)}</div>`:''}</div>`}
+function renderEditor(){
+ const q=curQ();const E=$('#editor');
+ if(!q){E.innerHTML=`<p class="empty">還沒有提問。委員開始發問時按「＋ 新提問」或 Alt+N。</p>`;return}
+ const oursList=S.meet.ours.split(/[、,，\n]/).map(s=>s.trim()).filter(Boolean);
+ E.innerHTML=`<h2>${S.phase==='answer'?'補記：':''}第 ${q.n} 題 <small>${q.at?hms(q.at)+' 提問':'時間未記'}</small></h2>
+ <div id="prepBox">${S.phase==='answer'?'':prepHTML(bankOf(q))}</div>
+ ${aiReady()?`<div class="row" style="margin:-4px 0 10px"><button class="btn ai" id="aiSuggest">AI 建議回答</button><span class="note" style="margin:0">依提問與題庫要點，給三句可以講的話</span></div>`:''}
+ <div id="aiOut"></div>
+ <div class="grid2">
+  <label class="f"><span>提問委員</span><select data-k="member">${memberOpts(q.member)}</select></label>
+  <label class="f"><span>對應題庫</span><select data-k="bankId">${bankOpts(q.bankId)}</select></label>
+  <label class="f"><span>分類</span><select data-k="cat"><option value="">未分類</option>${Object.entries(CAT).map(([k,v])=>`<option value="${k}"${q.cat===k?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label class="f"><span>併題（和哪一題一起答）</span><select data-k="mergeTo"><option value="">不併題</option>${S.qs.filter(x=>x.id!==q.id&&!x.mergeTo).map(x=>`<option value="${x.id}"${q.mergeTo===x.id?' selected':''}>第${x.n}題 ${esc((x.topic||'').slice(0,12))}</option>`).join('')}</select></label>
+ </div>
+ <label class="f"><span>問題重點（看板上顯示這一行）</span><input type="text" data-k="topic" value="${esc(q.topic)}" placeholder="例如：資本額與人力"></label>
+ <label class="f"><span>委員提問內容</span><textarea data-k="ask" rows="3" placeholder="委員怎麼問，就照著記">${esc(q.ask)}</textarea></label>
+ <div class="suggest" id="sugg"></div>
+ <div class="grid2">
+  <label class="f"><span>回答人</span><input type="text" data-k="answerer" list="oursDL" value="${esc(q.answerer)}" placeholder="誰回答"></label>
+  <label class="f"><span>回答角色</span><select data-k="role"><option value="">未記</option>${ROLES.map(r=>`<option${q.role===r?' selected':''}>${r}</option>`).join('')}</select></label>
+ </div>
+ <datalist id="oursDL">${oursList.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+ <label class="f"><span>本公司回覆摘要（會列入會議紀錄）</span><textarea data-k="answer" rows="4">${esc(q.answer)}</textarea></label>
+ ${aiReady()?`<div class="row" style="margin:-4px 0 12px"><button class="btn ai" id="aiSum">AI 依逐字稿整理摘要</button></div>`:''}
+ <div style="font-size:14px;color:var(--mute)">回答情形（Alt+1／2／3）</div>
+ <div class="rate">${[['good','順利','委員接受'],['ok','尚可','有追問或補充'],['poor','卡關','答不好、要補強']].map(([v,l,s])=>`<button data-v="${v}" aria-pressed="${q.rate===v}">${l}<small>${s}</small></button>`).join('')}</div>
+ <label class="chk"><input type="checkbox" data-k="commit" ${q.commit?'checked':''}> 現場做了建議書以外的新承諾（會列入待辦）</label>
+ <label class="f"><span>後續處理／會後補強</span><textarea data-k="follow" rows="2" placeholder="例如：工作計畫書補充人力表">${esc(q.follow)}</textarea></label>
+ <div class="row" style="justify-content:space-between">
+  <div class="row"><button class="btn" id="qPrev">上一題</button><button class="btn" id="qNext">下一題</button></div>
+  <button class="btn" id="qDel" style="color:var(--poor)">刪除此題</button>
+ </div>`;
+ renderSuggest();
+}
+function renderSuggest(){const q=curQ();const box=$('#sugg');if(!box||!q)return;
+ if(q.bankId){box.textContent='';return}
+ const txt=(q.topic+q.ask);let best=null,sc=0;
+ S.bank.forEach(b=>{const s=b.keys.split(/[,，、]/).filter(k=>k&&txt.includes(k.trim())).length;if(s>sc){sc=s;best=b}});
+ box.innerHTML=best?`可能對應題庫：<b>${esc(best.topic)}</b><button data-link="${best.id}">套用</button>`:'';}
+
+/* ---------- transcript ---------- */
+function spkLabel(e){return e.who}
+function renderTx(){
+ const q=curQ();const list=scope==='q'&&q?S.tx.filter(e=>e.qid===q.id):S.tx;
+ $('#txCount').textContent=`${S.tx.length} 句`;
+ const qn=id=>{const x=S.qs.find(q=>q.id===id);return x?'第'+x.n+'題':''};
+ $('#tx').innerHTML=list.length?list.map(e=>`<div class="e" data-e="${e.id}"><time>${hms(e.at)}</time><span class="s ${e.side}">${esc(e.who)}${scope==='all'&&e.qid?`<br><small style="font-weight:400;color:var(--mute)">${qn(e.qid)}</small>`:''}</span><span contenteditable="plaintext-only" data-edit="${e.id}">${esc(e.text)}</span><button class="x" data-del="${e.id}" aria-label="刪除這句">✕</button></div>`).join('')+'<div class="ghost" id="ghost" hidden></div>'
+  :`<p class="empty">${scope==='q'?'這一題還沒有逐字稿。':'還沒有逐字稿。'}在下方輸入，或開啟語音聽打。</p><div class="ghost" id="ghost" hidden></div>`;
+ const box=$('#tx');box.scrollTop=box.scrollHeight;
+ const q2=curQ();$('#spkC').textContent=q2?memberName(q2.member):'委員';$('#spkO').textContent='我方'+(q2&&q2.answerer?'（'+q2.answerer+'）':'');
+ document.querySelectorAll('[data-spk]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.spk===spk));
+ document.querySelectorAll('[data-scope]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scope===scope));
+}
+function addTx(text){text=String(text||'').trim();if(!text)return;const q=curQ();
+ const who=spk==='c'?(q?memberName(q.member):'委員'):('我方'+(q&&q.answerer?'（'+q.answerer+'）':''));
+ S.tx.push({id:uid(),at:Date.now(),side:spk,who,text,qid:q?q.id:null});S.seeded=false;save();renderTx();}
+
+/* ---------- bank ---------- */
+function bgCount(){const t=S.bg.rfp+S.bg.proposal+S.bg.glossary;const n=t.replace(/\s/g,'').length;$('#bgCount').textContent=n?`共 ${n.toLocaleString()} 字，約 ${Math.round(n*1.15).toLocaleString()} tokens`:'尚未填寫'}
+function renderPrep(){document.querySelectorAll('[data-bg]').forEach(x=>x.value=S.bg[x.dataset.bg]||'');bgCount();$('#redInput').value=S.redlines;renderSos();$('#aiPredict').hidden=!aiReady()}
+document.querySelectorAll('[data-bg]').forEach(x=>x.addEventListener('input',()=>{S.bg[x.dataset.bg]=x.value;save();bgCount()}));
+$('#redInput').addEventListener('input',e=>{S.redlines=e.target.value;save();renderSeats()});
+['#bgFile','#bgFile2'].forEach(id=>$(id).onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const to=e.target.dataset.to;
+ const t=await f.text();S.bg[to]=(S.bg[to]?S.bg[to]+'\n\n':'')+'【'+f.name+'】\n'+t;save();renderPrep();toast('已匯入 '+f.name)});
+function renderBank(){renderPrep();
+ $('#bankList').innerHTML=S.bank.map(b=>`<div class="panel" data-b="${b.id}">
+  <div class="grid2"><label class="f"><span>題目</span><input type="text" data-bk="topic" value="${esc(b.topic)}"></label>
+  <label class="f"><span>分類</span><select data-bk="cat"><option value="">未分類</option>${Object.entries(CAT).map(([k,v])=>`<option value="${k}"${b.cat===k?' selected':''}>${v}</option>`).join('')}</select></label></div>
+  <label class="f"><span>回答要點（一行一點）</span><textarea data-bk="points" rows="5">${esc(b.points)}</textarea></label>
+  <label class="f"><span>避免說的話</span><input type="text" data-bk="avoid" value="${esc(b.avoid)}"></label>
+  <div class="grid2"><label class="f"><span>建議書出處</span><input type="text" data-bk="ref" value="${esc(b.ref)}"></label>
+  <label class="f"><span>比對關鍵字（逗號分隔）</span><input type="text" data-bk="keys" value="${esc(b.keys)}"></label></div>
+  <div class="row" style="justify-content:space-between"><button class="btn pri" data-use="${b.id}">現場出現這題</button><button class="btn" data-bdel="${b.id}" style="color:var(--poor)">刪除</button></div></div>`).join('')||'<p class="empty">題庫是空的，按「新增題庫」開始準備。</p>';
+}
+
+/* ---------- info ---------- */
+const INFO=[['name','案名','text'],['agency','機關','text'],['company','投標廠商','text'],['date','評選日期','date'],['place','地點','text'],['chair','主持人（主席）','text'],['members','評選委員人數','number'],['presentMin','簡報時間（分鐘）','number'],['ours','本公司出席人員（以頓號分隔）','text'],['recorder','紀錄人','text']];
+function renderInfo(){$('#infoForm').innerHTML='<div class="grid2">'+INFO.map(([k,l,t])=>`<label class="f"><span>${l}</span><input type="${t}" data-mk="${k}" value="${esc(S.meet[k])}"></label>`).join('')+'</div>';renderSaveState()}
+function renderSaveState(){const el=$('#saveState');if(!el)return;
+ el.className='status'+(saveOk?'':' warn');
+ el.textContent=saveOk?(lastSave?'已自動儲存於 '+hms(lastSave)+'。':'會自動儲存在這台電腦的瀏覽器。'):'這個瀏覽器不能自動儲存，關掉就會遺失，請隨時下載備份。'}
+
+/* ---------- minutes ---------- */
+function minutesBody(){
+ const m=S.meet;const ours=m.ours.trim()||'＿＿＿＿';
+ const rows=S.qs.map(q=>`<tr><td>${q.n}</td><td>${esc(memberName(q.member))}</td><td>${esc(q.topic)}${q.ask?'<br>'+esc(q.ask):''}${q.mergeTo&&byId(q.mergeTo)?'<br>（與第'+byId(q.mergeTo).n+'題併答）':''}</td><td>${esc(q.answer)||'—'}${q.answerer||q.role?'<br>（'+esc([q.answerer,q.role].filter(Boolean).join('，'))+'）':''}</td><td class="st">${RATE[q.rate]}</td><td>${esc(q.follow)}${q.commit?(q.follow?'<br>':'')+'※現場新承諾':''}</td></tr>`).join('');
+ const todo=S.qs.filter(q=>q.follow.trim()||q.commit||q.rate==='poor');
+ const tx=S.tx.map(e=>{const q=S.qs.find(x=>x.id===e.qid);return`<tr><td style="white-space:nowrap">${hms(e.at)}</td><td>${q?q.n:''}</td><td style="white-space:nowrap">${esc(e.who)}</td><td>${esc(e.text)}</td></tr>`}).join('');
+ const c={good:0,ok:0,poor:0,none:0};S.qs.forEach(q=>c[q.rate]++);
+ return`<h1>${esc(m.name)}</h1><p class="sub">評選會議　簡報及答詢紀錄</p>
+ <p><b>一、會議時間：</b>中華民國${roc(m.date)}${m.startAt?'，答詢 '+hms(m.startAt).slice(0,5)+(m.endAt?' 至 '+hms(m.endAt).slice(0,5):''):''}</p>
+ <p><b>二、會議地點：</b>${esc(m.place)||'＿＿＿＿'}</p>
+ <p><b>三、主持人：</b>${esc(m.chair)||'＿＿＿＿'}</p>
+ <p><b>四、出席人員：</b>評選委員 ${esc(m.members)} 人；${esc(m.company)}：${esc(ours)}</p>
+ <h2>五、會議經過</h2><p>本公司簡報 ${esc(m.presentMin)} 分鐘後，採統問統答方式進行：委員共提問 ${S.qs.length} 題${S.meet.answerAt?'，本公司於 '+hms(S.meet.answerAt).slice(0,5)+' 開始統一答覆':''}。回答情形：順利 ${c.good} 題、尚可 ${c.ok} 題、卡關 ${c.poor} 題${c.none?'、未標記 '+c.none+' 題':''}。</p>
+ <h2>六、委員提問及本公司回覆</h2>
+ <table><thead><tr><th style="width:2.4em">序</th><th style="width:5em">委員</th><th style="width:30%">提問重點</th><th style="width:30%">本公司回覆</th><th style="width:4em">情形</th><th>後續處理</th></tr></thead><tbody>${rows||'<tr><td colspan="6">無</td></tr>'}</tbody></table>
+ <h2>七、會後待辦及承諾事項</h2>${todo.length?'<ol>'+todo.map(q=>`<li>第 ${q.n} 題（${esc(q.topic)}）：${esc(q.follow)||'回答卡關，待補強說法'}${q.commit?'；現場有新承諾，需列入契約或工作計畫書確認':''}</li>`).join('')+'</ol>':'<p>無</p>'}
+ <h2>八、附件：答詢逐字稿</h2>${tx?`<table><thead><tr><th style="width:5.5em">時間</th><th style="width:2.4em">題</th><th style="width:8em">發言</th><th>內容</th></tr></thead><tbody>${tx}</tbody></table>`:'<p>無逐字稿</p>'}
+ <div class="foot"><span>紀錄：${esc(m.recorder)||'＿＿＿＿'}</span><span>核閱：＿＿＿＿</span></div>
+ <p class="disc">本紀錄由${esc(m.company)}依現場記錄整理，供內部檢討與履約參考，非機關正式會議紀錄。</p>`}
+function statsData(){const total=S.qs.length;const hit=S.qs.filter(q=>q.bankId);const asked=new Set(hit.map(q=>q.bankId));
+ const unasked=S.bank.filter(b=>!asked.has(b.id));const fresh=S.qs.filter(q=>!q.bankId);
+ const refs={};hit.forEach(q=>{const b=S.bank.find(x=>x.id===q.bankId);const r=(b&&b.ref)||'未標出處';refs[r]=(refs[r]||0)+1});
+ const cats={};S.qs.forEach(q=>{const c=q.cat?CAT[q.cat]:'未分類';cats[c]=(cats[c]||0)+1});
+ const timed=S.qs.filter(q=>q.at);const avg=timed.length?timed.reduce((a,q)=>a+qDur(q),0)/timed.length:0;
+ return{total,hitN:hit.length,rate:total?Math.round(hit.length/total*100):0,unasked,fresh,refs,cats,avg,commits:S.qs.filter(q=>q.commit),poor:S.qs.filter(q=>q.rate==='poor')}}
+function renderStats(){const d=statsData();const li=a=>a.length?'<ul>'+a.join('')+'</ul>':'<p class="note">無</p>';
+ $('#stats').innerHTML=`<div class="panel"><h2>題庫命中率</h2><div class="big">${d.rate}%</div><p class="note">${d.total} 題中有 ${d.hitN} 題事先準備過${d.avg?'；平均每題 '+mmss(d.avg):''}</p></div>
+ <div class="panel"><h2>現場新題 <small>${d.fresh.length} 題</small></h2>${li(d.fresh.map(q=>`<li>第 ${q.n} 題：${esc(q.topic||q.ask||'未命名')}</li>`))}</div>
+ <div class="panel"><h2>準備了但沒被問 <small>${d.unasked.length} 題</small></h2>${li(d.unasked.map(b=>`<li>${esc(b.topic)}</li>`))}</div>
+ <div class="panel"><h2>委員追問的建議書段落</h2>${li(Object.entries(d.refs).sort((a,b)=>b[1]-a[1]).map(([r,n])=>`<li>${esc(r)}：${n} 題</li>`))}<p class="note">分類：${Object.entries(d.cats).map(([c,n])=>c+' '+n).join('、')||'無'}</p></div>
+ <div class="panel"><h2>承諾與卡關警示</h2>${d.commits.length||d.poor.length?`<div class="warnbox">${d.commits.map(q=>`第 ${q.n} 題現場有新承諾，確認是否超出建議書：${esc(q.topic)}`).concat(d.poor.map(q=>`第 ${q.n} 題卡關：${esc(q.topic)}`)).join('<br>')}</div>`:'<p class="note">沒有新承諾，也沒有卡關的題目。</p>'}</div>`}
+function renderChecklist(){$('#ckList').innerHTML=S.checklist.map(c=>`<div class="ck" data-ck="${c.id}"><input type="checkbox" ${c.done?'checked':''} aria-label="完成"><input type="text" value="${esc(c.t)}"><button class="btn" data-ckdel style="min-height:34px;padding:2px 10px">刪除</button></div>`).join('')||'<p class="note">沒有項目</p>'}
+$('#ckList').addEventListener('input',e=>{const row=e.target.closest('[data-ck]');if(!row)return;const c=S.checklist.find(x=>x.id===row.dataset.ck);if(!c)return;
+ if(e.target.type==='checkbox')c.done=e.target.checked;else c.t=e.target.value;save()});
+$('#ckList').addEventListener('click',e=>{if(e.target.dataset.ckdel===undefined)return;const id=e.target.closest('[data-ck]').dataset.ck;S.checklist=S.checklist.filter(x=>x.id!==id);save();renderChecklist()});
+$('#ckAdd').onclick=()=>{S.checklist.push({id:uid(),t:'',done:false});save();renderChecklist();const a=document.querySelectorAll('#ckList input[type=text]');a[a.length-1]?.focus()};
+function mdText(){const m=S.meet;const d=statsData();const cell=v=>String(v??'').replace(/\|/g,'／').replace(/\n/g,' ');
+ return`# ${m.name}\n\n評選會議簡報及答詢紀錄（${roc(m.date)}）\n\n- 機關：${m.agency}\n- 地點：${m.place||'—'}\n- 主持人：${m.chair||'—'}\n- 出席：評選委員 ${m.members} 人；${m.company}：${m.ours||'—'}\n${m.startAt?`- 答詢：${hms(m.startAt)}${m.endAt?'–'+hms(m.endAt):''}\n`:''}\n## 委員提問及本公司回覆\n\n| 序 | 委員 | 分類 | 提問重點 | 本公司回覆 | 回答人 | 情形 | 後續處理 |\n|---|---|---|---|---|---|---|---|\n`+
+ S.qs.map(q=>`| ${q.n} | ${cell(memberName(q.member))} | ${q.cat?CAT[q.cat]:''} | ${cell(q.topic+(q.ask?'：'+q.ask:''))}${q.mergeTo&&byId(q.mergeTo)?'（併第'+byId(q.mergeTo).n+'題）':''} | ${cell(q.answer)} | ${cell([q.answerer,q.role].filter(Boolean).join('，'))} | ${RATE[q.rate]} | ${cell(q.follow)}${q.commit?' ※現場新承諾':''} |`).join('\n')+
+ `\n\n## 會後統計\n\n- 題庫命中率：${d.rate}%（${d.total} 題中 ${d.hitN} 題）\n- 現場新題：${d.fresh.map(q=>'第'+q.n+'題 '+q.topic).join('、')||'無'}\n- 準備了但沒被問：${d.unasked.map(b=>b.topic).join('、')||'無'}\n- 承諾警示：${d.commits.map(q=>'第'+q.n+'題').join('、')||'無'}\n\n## 簽認檢核清單\n\n`+S.checklist.map(c=>`- [${c.done?'x':' '}] ${c.t}`).join('\n')+
+ (S.review?`\n\n## AI 會後復盤\n\n${S.review}`:'')+`\n\n## 答詢逐字稿\n\n`+S.tx.map(e=>{const q=byId(e.qid);return`- ${hms(e.at)}${q?'（第'+q.n+'題）':''} **${e.who}**：${e.text}`}).join('\n')+'\n'}
+function renderMinutes(){renderStats();renderChecklist();renderReview();$('#minutes').innerHTML=minutesBody();
+ $('#minNote').textContent=isArtifact?'在 Claude 頁面內無法直接列印，請下載會議紀錄後用瀏覽器開啟列印。':'列印時選「另存為 PDF」即可留存正式檔。';
+ $('#btnPrint').hidden=isArtifact;}
+function fileBase(){return(S.meet.date||todayIso())+'_評選答詢'}
+function minutesDoc(){const css=[...document.styleSheets[0].cssRules].map(r=>r.cssText).filter(t=>t.startsWith('.mn')||t.startsWith(':root')).join('\n');
+ return`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>${esc(S.meet.name)} 評選答詢紀錄</title><style>${css}body{margin:0;background:#fff}.mn{max-width:820px;margin:24px auto;padding:0 20px}@page{size:A4;margin:16mm 15mm}</style></head><body><div class="mn">${minutesBody()}</div></body></html>`}
+async function saveFile(name,data,mime){
+ if(isArtifact){const dl=caps.dl||await claude.use('downloads').catch(()=>null);
+  if(!dl){toast('這個檢視不能下載檔案，請改用離線版');return}
+  try{await dl.save({filename:name,data});toast('已下載 '+name)}catch(e){if(e&&e.code!=='declined')toast('下載沒有完成：'+(e.message||e.code))}return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:mime}));a.download=name;document.body.appendChild(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('已下載 '+name)}
+function txText(){const m=S.meet;return`${m.name}\n評選答詢逐字稿　${roc(m.date)}\n\n`+S.tx.map(e=>{const q=S.qs.find(x=>x.id===e.qid);return`[${hms(e.at)}]${q?'（第'+q.n+'題）':''}${e.who}：${e.text}`}).join('\n')}
+function csvText(){const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ return'﻿'+[['序','時間','委員','分類','併題','提問重點','提問內容','回答人','回答角色','回覆摘要','情形','新承諾','後續處理','秒數'].map(c).join(',')].concat(S.qs.map(q=>[q.n,q.at?hms(q.at):'',memberName(q.member),q.cat?CAT[q.cat]:'',q.mergeTo&&byId(q.mergeTo)?byId(q.mergeTo).n:'',q.topic,q.ask,q.answerer,q.role,q.answer,RATE[q.rate],q.commit?'是':'',q.follow,q.at?Math.round(qDur(q)/1000):''].map(c).join(','))).join('\r\n')}
+
+/* ---------- actions ---------- */
+function setCur(id){S.cur=id;save();renderLive()}
+function newQ(bankId){const b=bankId&&S.bank.find(x=>x.id===bankId);const prev=curQ();
+ const q={id:uid(),n:S.qs.length+1,at:Date.now(),member:S.seat||(prev&&!S.seeded?prev.member:''),topic:b?b.topic:'',ask:'',bankId:b?b.id:'',cat:b?b.cat||'':'',answerer:'',role:'',answer:'',rate:'none',follow:'',commit:false,mergeTo:''};
+ S.qs.push(q);S.cur=q.id;S.seeded=false;spk='c';save();renderAll();showTab('live');openEd();
+ setTimeout(()=>{const t=document.querySelector(b?'[data-k=ask]':'[data-k=topic]');t&&t.focus()},30)}
+function matchBank(txt){let best=null,sc=0;S.bank.forEach(b=>{const s=(b.keys+','+b.topic).split(/[,，、]/).map(k=>k.trim()).filter(k=>k.length>1&&txt.includes(k)).length;if(s>sc){sc=s;best=b}});return best}
+$('#capForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#capIn');const t=inp.value.trim();if(!t)return;
+ const b=matchBank(t);const same=b&&S.qs.find(x=>x.bankId===b.id&&!x.mergeTo);
+ const q={id:uid(),n:S.qs.length+1,at:Date.now(),member:S.seat||'',topic:t.length>18?t.slice(0,18)+'…':t,ask:t,bankId:b?b.id:'',cat:b?b.cat||'':'',answerer:'',role:'',answer:'',rate:'none',follow:'',commit:false,mergeTo:same?same.id:''};
+ S.qs.push(q);S.cur=q.id;S.seeded=false;save();inp.value='';renderHead();renderLive();inp.focus();
+ toast(same?'第 '+q.n+' 題和第 '+same.n+' 題同一題庫，已併題（可在下方取消）':b?'第 '+q.n+' 題對應題庫：'+b.topic:'第 '+q.n+' 題是現場新題')});
+function setPhase(ph){S.phase=ph;if(ph==='answer'){if(!S.meet.answerAt)S.meet.answerAt=Date.now();nextOpen()}save();renderLive();if(ph==='ask')$('#capIn').focus()}
+document.querySelectorAll('[data-phase]').forEach(b=>b.onclick=()=>setPhase(b.dataset.phase));
+$('#ansSheet').addEventListener('click',e=>{if(e.target.closest('[data-edit]'))return openEd();const h=e.target.closest('[data-g]');if(h){S.cur=h.dataset.g;save();renderLive();return}
+ const rb=e.target.closest('.rate button');if(rb)rate(rb.dataset.v)});
+function renumber(){S.qs.forEach((q,i)=>q.n=i+1)}
+function rate(v){const q=curQ();if(!q)return;const nv=q.rate===v?'none':v;const g=groupOf(q);g.forEach(x=>x.rate=nv);S.seeded=false;save();renderBoard();renderHead();
+ if(g.length>1)toast('併題的 '+g.length+' 題一起標記為「'+RATE[nv]+'」');
+ if(S.phase==='answer'){if(nv!=='none')nextOpen();save();renderLive();return}
+ document.querySelectorAll('.rate button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===q.rate))}
+function renderLive(){renderBoard();renderEditor();renderTx()}
+function renderAll(){renderHead();renderLive();renderBank();renderInfo();renderMinutes()}
+
+function openEd(){const d=$('#edDlg');renderEditor();if(!d.open){try{d.showModal()}catch(_){}}}
+$('#edClose').onclick=()=>{$('#edDlg').close();renderLive()};
+$('#btnMenu').onclick=()=>{try{$('#menuDlg').showModal()}catch(_){}};$('#menuClose').onclick=()=>$('#menuDlg').close();
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{showTab(b.dataset.go);$('#menuDlg').close();window.scrollTo(0,0)});
+$('#btnBack').onclick=()=>{showTab('live');window.scrollTo(0,0)};
+function showTab(t){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+ document.querySelectorAll('[data-go]').forEach(b=>b.setAttribute('aria-selected',b.dataset.go===t));$('#btnBack').hidden=t==='live';$('#btnStart').hidden=t!=='live';
+ document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='v-'+t);if(t==='minutes')renderMinutes();if(t==='bank')renderBank();if(t==='info')renderInfo()}
+document.querySelector('nav.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});
+
+$('#btnStart').onclick=async()=>{const m=S.meet;if(!m.startAt){m.startAt=Date.now();m.endAt=null;if(!m.date)m.date=todayIso();toast('開始計時')}
+ else if(!m.endAt){const miss=S.qs.filter(q=>q.rate==='none');
+  if(miss.length&&!await ask('還有 '+miss.length+' 題沒回答','第 '+miss.map(q=>q.n).join('、')+' 題還沒標記。統答漏答會被扣印象分，確定要結束嗎？','仍要結束')){S.phase='answer';nextOpen();save();renderLive();showTab('live');return}
+  m.endAt=Date.now();toast('答詢結束，記得下載備份')}else{m.endAt=null}save();renderHead()};
+
+$('#seats').addEventListener('click',e=>{const b=e.target.closest('[data-seat]');if(b)setSeat(b.dataset.seat)});
+$('#board').addEventListener('click',e=>{if(e.target.closest('#addQ'))return newQ();const p=e.target.closest('[data-q]');if(p){setCur(p.dataset.q);openEd()}});
+
+const ed=$('#editor');
+ed.addEventListener('input',e=>{const k=e.target.dataset.k;const q=curQ();if(!k||!q)return;
+ q[k]=e.target.type==='checkbox'?e.target.checked:e.target.value;S.seeded=false;
+ if(k==='bankId'&&q.bankId&&!q.cat)q.cat=(bankOf(q)||{}).cat||'';
+ if(k==='mergeTo'&&q.mergeTo){S.qs.forEach(x=>{if(x.mergeTo===q.id)x.mergeTo=q.mergeTo});const r=byId(q.mergeTo);if(r&&r.rate!=='none')q.rate=r.rate}
+ if(k==='member'){S.seat=q.member;renderSeats()}
+ save();if(k==='bankId'||k==='mergeTo')renderEditor();
+ if(k==='bankId'){$('#prepBox').innerHTML=prepHTML(bankOf(q));renderSuggest()}
+ if(k==='topic'||k==='ask')renderSuggest();
+ if(k!=='ask'&&k!=='answer'&&k!=='follow')renderBoard();
+ if(k==='member'||k==='answerer')renderTx();
+ renderHead()});
+ed.addEventListener('click',async e=>{const t=e.target;const q=curQ();
+ if(t.id==='aiSuggest')return aiSuggest(t);if(t.id==='aiSum')return aiSummarize(t);if(t.dataset.aiuse!==undefined)return aiUse(t.dataset.aiuse);
+ const rb=t.closest('.rate button');if(rb)return rate(rb.dataset.v);
+ if(t.dataset.link){q.bankId=t.dataset.link;save();renderEditor();return}
+ if(t.id==='qPrev'||t.id==='qNext'){const i=S.qs.indexOf(q)+(t.id==='qNext'?1:-1);if(S.qs[i])setCur(S.qs[i].id);return}
+ if(t.id==='qDel'){if(!await ask('刪除第 '+q.n+' 題？','這一題的紀錄會刪除，逐字稿保留但不再對應題號。','刪除'))return;
+  const i=S.qs.indexOf(q);S.qs.splice(i,1);S.qs.forEach(x=>{if(x.mergeTo===q.id)x.mergeTo=''});S.tx.forEach(x=>{if(x.qid===q.id)x.qid=null});renumber();S.cur=(S.qs[i]||S.qs[i-1]||{}).id;save();renderAll();$('#edDlg').close()}});
+
+document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;renderTx()});
+document.querySelectorAll('[data-spk]').forEach(b=>b.onclick=()=>{spk=b.dataset.spk;renderTx();$('#txInput').focus()});
+$('#txForm').addEventListener('submit',e=>{e.preventDefault();const i=$('#txInput');addTx(i.value);i.value='';i.focus()});
+$('#tx').addEventListener('click',e=>{const d=e.target.dataset.del;if(d){S.tx=S.tx.filter(x=>x.id!==d);save();renderTx()}});
+$('#tx').addEventListener('focusout',e=>{const id=e.target.dataset?.edit;if(!id)return;const x=S.tx.find(y=>y.id===id);if(x&&x.text!==e.target.textContent){x.text=e.target.textContent.trim();save()}});
+
+$('#bankList').addEventListener('input',e=>{const k=e.target.dataset.bk;const id=e.target.closest('[data-b]')?.dataset.b;const b=S.bank.find(x=>x.id===id);if(!k||!b)return;b[k]=e.target.value;save()});
+$('#bankList').addEventListener('click',async e=>{const u=e.target.dataset.use,d=e.target.dataset.bdel;
+ if(u)newQ(u);
+ if(d){const b=S.bank.find(x=>x.id===d);if(await ask('刪除題庫「'+b.topic+'」？','已記錄的現場題目不受影響。','刪除')){S.bank=S.bank.filter(x=>x.id!==d);save();renderBank()}}});
+$('#btnAddBank').onclick=()=>{S.bank.push({id:uid(),cat:'',topic:'新題目',keys:'',points:'',avoid:'',ref:''});save();renderBank();
+ const all=document.querySelectorAll('[data-bk=topic]');all[all.length-1]?.select()};
+
+$('#infoForm').addEventListener('input',e=>{const k=e.target.dataset.mk;if(!k)return;S.meet[k]=e.target.type==='number'?Number(e.target.value)||0:e.target.value;save();renderHead()});
+
+$('#btnPrint').onclick=()=>{$('#print').innerHTML=minutesBody();window.print()};
+$('#btnDlMin').onclick=()=>saveFile(fileBase()+'_會議紀錄.html',minutesDoc(),'text/html');
+$('#btnDlTx').onclick=()=>saveFile(fileBase()+'_逐字稿.txt',txText(),'text/plain');
+$('#btnDlMd').onclick=()=>saveFile(fileBase()+'_會後報告.md',mdText(),'text/markdown');
+$('#btnDlCsv').onclick=()=>saveFile(fileBase()+'_提問表.csv',csvText(),'text/csv');
+$('#btnBackup').onclick=()=>saveFile(fileBase()+'_備份.json',JSON.stringify(S,null,1),'application/json');
+$('#fileImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());
+ if(!o||o.v!==1||!Array.isArray(o.qs))throw 0;if(!await ask('匯入備份？','目前畫面上的資料會被備份檔取代。','匯入'))return;S=norm(o);save();renderAll();toast('已匯入')}catch(_){toast('這不是本工具的備份檔')}e.target.value=''};
+$('#btnNew').onclick=async()=>{if(!await ask('開新會議？','提問、逐字稿、復盤和會議時間會清空；題庫、背景資料、紅線、急救句和檢核清單保留。請先確認已下載備份。','清空並開新會議'))return;
+ const old=S;S=norm({v:1,meet:{...old.meet,date:todayIso(),place:'',chair:'',startAt:null,endAt:null,answerAt:null,consent:false},bank:old.bank,bg:old.bg,redlines:old.redlines,sos:old.sos,checklist:old.checklist.map(c=>({...c,done:false})),review:'',qs:[],tx:[],cur:null,seeded:false,phase:'ask',seat:''});save();renderAll();showTab('info')};
+
+/* ---------- AI (optional) ---------- */
+const AIKEY='yikuei-tender-qa-ai';
+const AI={key:'',remember:false,model:'gemini-3.8-flash',stt:'gemini-3.5-transcribe',sample:null,ok:null};
+try{const o=JSON.parse(localStorage.getItem(AIKEY)||'null');if(o){Object.assign(AI,{model:o.model||AI.model,stt:o.stt||AI.stt});if(o.key){AI.key=o.key;AI.remember=true}}}catch(_){}
+try{const k=sessionStorage.getItem(AIKEY);if(k&&!AI.key)AI.key=k}catch(_){}
+const MODEL_HINTS=['gemini-3.8-flash','gemini-4-argon','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.5-transcribe'];
+function aiEngine(){if(isArtifact)return AI.sample?'claude':null;return AI.key&&navigator.onLine?'gemini':null}
+function aiReady(){return!!aiEngine()}
+function aiLabel(){if(isArtifact)return AI.sample?'AI：Claude':'AI：無法使用';
+ if(!AI.key)return'AI 設定';if(!navigator.onLine)return'AI：離線暫停';return'AI：'+AI.model}
+function renderAIBtn(){const b=$('#btnAI');b.textContent=aiLabel();const g=aiEngine()==='gemini';
+ const at=$('#btnAudioTx');if(at)at.hidden=!g;$('#autoTxWrap').hidden=!(g&&!isArtifact&&window.MediaRecorder);
+ if($('#aiPredict'))$('#aiPredict').hidden=!aiReady();if($('#aiReview'))renderReview()}
+function persistAI(){try{localStorage.setItem(AIKEY,JSON.stringify({model:AI.model,stt:AI.stt,key:AI.remember?AI.key:''}))}catch(_){}
+ try{if(AI.remember||!AI.key)sessionStorage.removeItem(AIKEY);else sessionStorage.setItem(AIKEY,AI.key)}catch(_){}}
+async function gemini(model,parts,signalText){
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',
+  headers:{'Content-Type':'application/json','x-goog-api-key':AI.key},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.3}})});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+ const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
+ if(!t)throw new Error('模型沒有回傳文字');return t}
+async function askAI(prompt){const eng=aiEngine();
+ if(eng==='claude'){const r=await AI.sample(prompt,{modelTier:'default'});return r.text.trim()}
+ if(eng==='gemini')return gemini(AI.model,[{text:prompt}]);
+ throw new Error('AI 尚未啟用')}
+function ctxText(){const m=S.meet;const cut=(t,n)=>t.length>n?t.slice(0,n)+'…（以下略）':t;
+ return`案名：${m.name}\n機關：${m.agency}\n投標廠商：${m.company}\n場合：服務建議書評選會，廠商簡報後委員提問、廠商答詢。`+
+ (S.redlines.trim()?`\n不能退讓的紅線：\n${S.redlines}`:'')+(S.bg.rfp.trim()?`\n招標規範重點：\n${cut(S.bg.rfp,8000)}`:'')+(S.bg.proposal.trim()?`\n建議書頁碼索引：\n${cut(S.bg.proposal,6000)}`:'')+(S.bg.glossary.trim()?`\n專有名詞：${S.bg.glossary}`:'')}
+function parseJSONArr(t){const a=t.indexOf('['),b=t.lastIndexOf(']');if(a<0||b<a)throw new Error('AI 回傳的格式無法讀取，請再試一次');return JSON.parse(t.slice(a,b+1))}
+$('#aiPredict').onclick=async()=>{const btn=$('#aiPredict');const out=$('#predictOut');btn.disabled=true;out.innerHTML='<p class="status">AI 押題中…</p>';
+ const prompt=`${ctxText()}\n\n目前題庫已有：${S.bank.map(b=>b.topic).join('、')||'無'}\n\n請預測評選委員還可能問的 5 題（不要和已有題目重複），以廠商準備答詢的角度，用繁體中文。只回傳 JSON 陣列，每個元素格式：{"topic":"12字內題目","cat":"bonus|practical|trap","keys":"逗號分隔關鍵字","points":"回答要點，每點一行用\\n分隔，最多4點","avoid":"不要說的話","ref":"建議書出處或空字串"}。回答要點只能根據背景資料，資料沒有的數字寫「填入」。`;
+ try{const arr=parseJSONArr(await askAI(prompt));let n=0;
+  arr.slice(0,8).forEach(x=>{if(!x||!x.topic)return;S.bank.push({id:uid(),cat:CAT[x.cat]?x.cat:'',topic:String(x.topic),keys:String(x.keys||''),points:String(x.points||'').replace(/\\n/g,'\n'),avoid:String(x.avoid||''),ref:String(x.ref||'')});n++});
+  save();renderBank();$('#predictOut').innerHTML=`<p class="status">已加入 ${n} 題到題庫最後面，請逐題檢查修改。</p>`}
+ catch(err){$('#predictOut').innerHTML='<p class="status warn">'+esc(aiErr(err))+'</p>'}finally{btn.disabled=false}};
+$('#aiReview').onclick=async()=>{const btn=$('#aiReview');btn.disabled=true;$('#reviewOut').innerHTML='<p class="status">AI 整理中…</p>';
+ const qs=S.qs.map(q=>`第${q.n}題（${memberName(q.member)}${q.cat?'，'+CAT[q.cat]:''}）${q.topic}：${q.ask}\n回覆：${q.answer||'未記'}\n情形：${RATE[q.rate]}${q.commit?'，現場有新承諾':''}${q.follow?'\n後續：'+q.follow:''}`).join('\n\n');
+ const prompt=`${ctxText()}\n\n本場評選會的提問與回答紀錄：\n${qs}\n\n題庫中沒被問到的題目：${statsData().unasked.map(b=>b.topic).join('、')||'無'}\n\n請用繁體中文寫會後復盤，分四段，每段 2 到 4 點，條列：\n一、整體表現\n二、卡關或尚可題目的原因與下次的說法\n三、建議新增或修改的題庫\n四、會後要處理的事（含承諾是否超出建議書）\n只根據紀錄，不要編造沒發生的事。`;
+ try{S.review=await askAI(prompt);save();renderReview()}catch(err){$('#reviewOut').innerHTML='<p class="status warn">'+esc(aiErr(err))+'</p>'}finally{btn.disabled=false}};
+function renderReview(){$('#aiReview').hidden=!aiReady();$('#reviewNote').textContent=aiReady()?'依全部提問、回答情形和題庫，整理表現、卡關原因和下次要改的地方。':'AI 未啟用（需連網並在「AI 設定」填入金鑰）。復盤結果會保存在這裡。';
+ $('#reviewOut').innerHTML=S.review?`<div class="aiout">${esc(S.review)}</div>`:''}
+let aiLast='';
+function showAI(title,text,useLabel){aiLast=text;$('#aiOut').innerHTML=`<div class="aiout"><div class="h"><span>${esc(title)}</span><span class="row">${useLabel?`<button class="btn" data-aiuse="${useLabel==='answer'?'answer':'x'}">${useLabel==='answer'?'填入回覆摘要':''}</button>`:''}<button class="btn" data-aiuse="close">關閉</button></span></div>${esc(text)}</div>`}
+function aiUse(w){if(w==='close'){$('#aiOut').innerHTML='';return}
+ if(w==='answer'){const q=curQ();const body=aiLast.split('\n後續處理：')[0].replace(/^回覆摘要：/,'').trim();const fol=(aiLast.split('\n後續處理：')[1]||'').trim();
+  q.answer=body;if(fol&&!q.follow.trim()&&fol!=='無')q.follow=fol;save();renderEditor();renderBoard();toast('已填入，可再修改')}}
+async function aiRun(btn,title,prompt,useLabel){const q=curQ();if(!q)return;const old=btn.textContent;btn.disabled=true;btn.textContent='AI 處理中…';
+ $('#aiOut').innerHTML='<div class="aiout"><div class="h">'+esc(title)+'</div>處理中…</div>';
+ try{const t=await askAI(prompt);if(curQ()===q)showAI(title,t,useLabel)}
+ catch(err){$('#aiOut').innerHTML='<div class="aiout"><div class="h">'+esc(title)+'</div>'+esc(aiErr(err))+'</div>'}
+ finally{btn.disabled=false;btn.textContent=old}}
+function aiErr(e){if(e&&e.code){if(e.code==='not_granted')return'你沒有允許這個頁面使用 Claude。';if(e.code==='rate_limited')return'使用次數暫時太多，請稍後再試。';return'AI 沒有完成：'+(e.message||e.code)}
+ if(!navigator.onLine)return'目前離線，AI 暫停；其他功能照常。';return'AI 沒有完成：'+(e&&e.message||e)}
+function aiSuggest(btn){const q=curQ();const b=bankOf(q);
+ const prompt=`${ctxText()}\n\n委員提問：${q.topic}\n${q.ask}\n\n`+(b?`事先準備的回答要點：\n${b.points}\n避免說的話：${b.avoid||'無'}\n出處：${b.ref||'無'}\n\n`:'')+
+ `請以廠商答詢人的口吻，用繁體中文寫出 3 句可以直接講的回答，每句一行，前面加「・」，每句不超過 50 字。只能根據上面的準備要點回答，不可新增建議書以外的承諾、人力、金額或期程；遇到「填入」的欄位就保留「＿＿」讓人現場補。最後一行以「注意：」開頭，提醒一件不要說的事。不要其他說明。`;
+ aiRun(btn,'AI 建議回答（僅供參考，請自行判斷）',prompt)}
+function aiSummarize(btn){const q=curQ();const lines=S.tx.filter(e=>e.qid===q.id).map(e=>`${e.who}：${e.text}`).join('\n');
+ if(!lines.trim()&&!q.answer.trim()){toast('這一題還沒有逐字稿可以整理');return}
+ const prompt=`${ctxText()}\n\n以下是評選會第 ${q.n} 題的答詢逐字稿：\n委員提問：${q.topic} ${q.ask}\n${lines}\n${q.answer?'\n目前的回覆摘要草稿：'+q.answer:''}\n\n請寫成正式會議紀錄用的「本公司回覆摘要」：繁體中文、公文語氣、80 到 150 字、只寫逐字稿裡真的說過的內容，不要加入沒說的承諾。輸出格式固定兩段：\n回覆摘要：（內容）\n後續處理：（會後要補強或確認的事；沒有就寫「無」）`;
+ aiRun(btn,'AI 整理的回覆摘要',prompt,'answer')}
+function blobB64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}
+async function transcribeBlob(blob,mime,live){const data=await blobB64(blob);
+ const t=await gemini(AI.stt,[{inline_data:{mime_type:mime,data}},{text:'這是台灣政府標案評選會議的錄音'+(live?'片段':'')+'（繁體中文）。請逐字轉寫，區分發言人：評選委員標成「委員」，投標廠商標成「我方」，主持人標成「主席」。每一句一行，格式為「發言人：內容」。專有名詞：'+(S.bg.glossary||'（無）')+'。沒有人說話就回傳空白。不要摘要、不要其他說明。'}]).catch(e=>{if(live&&/沒有回傳/.test(e.message))return'';throw e});
+ const q=curQ();let n=0;const base=Date.now();
+ t.split('\n').map(l=>l.trim()).filter(Boolean).forEach((l,i)=>{const m=l.match(/^(委員|我方|主席)[^：:]{0,8}[：:]\s*(.+)$/);
+  S.tx.push({id:uid(),at:base+i,side:m?(m[1]==='我方'?'o':'c'):spk,who:m?l.split(/[：:]/)[0].trim():(live?'錄音':'錄音'),text:m?m[2]:l,qid:q?q.id:null});n++});
+ if(n){save();renderTx()}return n}
+$('#audioFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(f.size>18*1024*1024){toast('檔案超過 18MB，請先分段（每段約 30 分鐘內）');return}
+ const lbl=$('#btnAudioTx');const old=lbl.firstChild.textContent;lbl.firstChild.textContent='轉寫中…';
+ try{const mime=f.type||(f.name.endsWith('.m4a')?'audio/mp4':f.name.endsWith('.mp3')?'audio/mpeg':'audio/webm');
+  const n=await transcribeBlob(f,mime,false);const q=curQ();toast('已加入 '+n+' 句（標在第 '+(q?q.n:'—')+' 題，可再調整）')}
+ catch(err){toast(aiErr(err))}finally{lbl.firstChild.textContent=old}};
+function openAI(){const d=$('#aiDlg');
+ $('#aiMode').textContent=isArtifact?(AI.sample?'在 Claude 頁面裡，AI 由你的 Claude 帳號處理，不需要金鑰。第一次使用會先詢問你是否允許。要用 Gemini 金鑰，請改開離線版檔案。':'這個檢視不能使用 AI。'):
+  'AI 是選用功能：連上網路並填入金鑰才會啟用；沒網路時其他功能照常運作。';
+ $('#aiGem').hidden=isArtifact;$('#aiClear').hidden=isArtifact;$('#aiPing').hidden=isArtifact;
+ $('#aiKey').value=AI.key;$('#aiRemember').checked=AI.remember;$('#aiModel').value=AI.model;$('#aiStt').value=AI.stt;
+ $('#aiModels').innerHTML=MODEL_HINTS.map(m=>`<option value="${esc(m)}">`).join('');$('#aiTest').textContent='';
+ try{d.showModal()}catch(_){}}
+function readAIForm(){AI.key=$('#aiKey').value.trim();AI.remember=$('#aiRemember').checked;AI.model=$('#aiModel').value.trim()||'gemini-3.8-flash';AI.stt=$('#aiStt').value.trim()||'gemini-3.5-transcribe'}
+$('#btnAI').onclick=openAI;
+$('#aiSave').onclick=()=>{if(!isArtifact){readAIForm();persistAI()}$('#aiDlg').close();renderAIBtn();renderEditor()};
+$('#aiClear').onclick=()=>{AI.key='';AI.remember=false;persistAI();$('#aiKey').value='';$('#aiRemember').checked=false;renderAIBtn();renderEditor();$('#aiTest').textContent='金鑰已清除'};
+$('#aiPing').onclick=async()=>{readAIForm();const st=$('#aiTest');st.className='status';
+ if(!navigator.onLine){st.textContent='目前離線，連上網路後再測試。';return}if(!AI.key){st.textContent='請先填入金鑰。';return}
+ st.textContent='連線中…';
+ try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':AI.key}});const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+  const names=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,''));
+  $('#aiModels').innerHTML=names.map(m=>`<option value="${esc(m)}">`).join('');
+  const miss=[AI.model,AI.stt].filter(m=>!names.includes(m));
+  st.textContent='連線成功，可用 '+names.length+' 個模型。'+(miss.length?'清單裡找不到：'+miss.join('、')+'，請從下拉選單改選。':'');if(miss.length)st.className='status warn'}
+ catch(err){st.className='status warn';st.textContent='連線失敗：'+err.message}};
+window.addEventListener('online',()=>{renderAIBtn();renderEditor()});window.addEventListener('offline',()=>{renderAIBtn();renderEditor()});
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown',e=>{if(!e.altKey)return;const k=e.key.toLowerCase();
+ if(e.shiftKey&&/^Digit[0-9]$/.test(e.code)){e.preventDefault();const n=+e.code.slice(5);if(n===0)setSeat('主席');else if(n<=(+S.meet.members||7))setSeat(String(n));return}
+ if(k==='n'||e.code==='KeyN'){e.preventDefault();if(S.phase==='ask'){showTab('live');$('#capIn').focus()}else newQ()}
+ else if(e.code==='Digit1'){e.preventDefault();rate('good')}else if(e.code==='Digit2'){e.preventDefault();rate('ok')}else if(e.code==='Digit3'){e.preventDefault();rate('poor')}
+ else if(e.code==='KeyS'){e.preventDefault();spk=spk==='c'?'o':'c';renderTx();$('#txInput').focus()}});
+
+/* ---------- voice ---------- */
+let listening=false,sr=null,rec=null,recChunks=[],recStart=0,recTimer=null;
+let meterCtx=null,meterRaf=0,meterStream=null,seg=null,segT=0;
+function startMeter(stream){stopMeter(false);try{meterCtx=new (window.AudioContext||window.webkitAudioContext)();const an=meterCtx.createAnalyser();an.fftSize=256;meterCtx.createMediaStreamSource(stream).connect(an);
+ const buf=new Uint8Array(an.frequencyBinCount);$('#meter').hidden=false;
+ const loop=()=>{an.getByteTimeDomainData(buf);let s=0;for(const v of buf){const x=(v-128)/128;s+=x*x}const db=20*Math.log10(Math.sqrt(s/buf.length)||1e-4);
+  const pct=Math.max(2,Math.min(100,(db+55)/55*100));const f=$('#meterFill');f.style.width=pct+'%';f.style.background=db>-6?'var(--poor)':db<-42?'var(--ok)':'var(--good)';meterRaf=requestAnimationFrame(loop)};loop()}catch(_){}}
+function stopMeter(all=true){cancelAnimationFrame(meterRaf);if(meterCtx){meterCtx.close().catch(()=>{});meterCtx=null}if(all&&meterStream){meterStream.getTracks().forEach(t=>t.stop());meterStream=null}$('#meter').hidden=true}
+function segStart(stream,opts){if(!$('#autoTx').checked||aiEngine()!=='gemini')return;let ch=[];seg=new MediaRecorder(stream,opts);
+ seg.ondataavailable=e=>{if(e.data.size)ch.push(e.data)};
+ seg.onstop=()=>{const b=new Blob(ch,{type:seg.mimeType});const mime=(seg.mimeType||'audio/webm').split(';')[0];if(b.size>3000)transcribeBlob(b,mime,true).catch(err=>toast(aiErr(err)));
+  if(rec&&rec.state==='recording')segStart(stream,opts)};
+ seg.start();segT=setTimeout(()=>{if(seg&&seg.state==='recording')seg.stop()},15000)}
+function ghost(t){const g=$('#ghost');if(!g)return;g.hidden=!t;g.textContent=t||''}
+async function consent(){if(S.meet.consent)return true;
+ const ok=await ask('已取得主席同意了嗎？','評選會議通常不允許錄音或錄音轉文字。請先取得主席同意再開啟，未經同意請用打字記錄。','已取得同意');
+ if(ok){S.meet.consent=true;save()}return ok}
+function setMic(on){listening=on;const b=$('#btnMic');b.setAttribute('aria-pressed',on);b.textContent=on?'停止聽打':'語音聽打';if(!on){ghost('');if(meterStream&&!(rec&&rec.state==='recording'))stopMeter()}}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$('#btnMic').onclick=async e=>{
+ if(isArtifact){const d=caps.dict;if(!d)return;
+  if(listening){d.stop().catch(()=>{});return}
+  if(!S.meet.consent){if(!await consent())return;toast('再按一次開始聽打');return}
+  d.start().catch(err=>{setMic(false);if(err&&err.code==='not_granted'){$('#btnMic').hidden=true;$('#micNote').textContent='沒有麥克風權限，請用打字記錄。'}});return}
+ if(listening){sr&&sr.stop();setMic(false);return}
+ if(!await consent())return;
+ if(!navigator.onLine){toast('瀏覽器語音聽打需要網路；離線時請打字，或用「錄音存檔」');return}
+ sr=new SR();sr.lang='zh-TW';sr.continuous=true;sr.interimResults=true;
+ sr.onresult=ev=>{let part='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal){addTx(r[0].transcript);}else part+=r[0].transcript}ghost(part)};
+ sr.onerror=ev=>{if(ev.error==='not-allowed'){setMic(false);toast('沒有麥克風權限')}else if(ev.error==='network'){setMic(false);toast('語音聽打連不上網路，請改用打字')}};
+ sr.onend=()=>{if(listening){try{sr.start()}catch(_){setMic(false)}}};
+ try{sr.start();setMic(true)}catch(_){toast('無法開始聽打')}
+ if(!rec||rec.state!=='recording')navigator.mediaDevices?.getUserMedia({audio:true}).then(st=>{if(!listening){st.getTracks().forEach(t=>t.stop());return}meterStream=st;startMeter(st)}).catch(()=>{})};
+$('#btnRec').onclick=async()=>{
+ if(rec&&rec.state==='recording'){rec.stop();return}
+ if(!await consent())return;
+ let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(_){toast('沒有麥克風權限');return}
+ const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
+ rec=new MediaRecorder(stream,mime?{mimeType:mime}:{});recChunks=[];recStart=Date.now();
+ rec.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
+ rec.onstop=()=>{clearTimeout(segT);if(seg&&seg.state==='recording')seg.stop();stream.getTracks().forEach(t=>t.stop());clearInterval(recTimer);stopMeter(false);const b=$('#btnRec');b.setAttribute('aria-pressed','false');b.textContent='● 錄音';
+  const ext=(rec.mimeType||'').includes('mp4')?'m4a':'webm';const blob=new Blob(recChunks,{type:rec.mimeType});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fileBase()+'_錄音_'+hms(recStart).replace(/:/g,'')+'.'+ext;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('錄音已存檔')};
+ rec.start(1000);startMeter(stream);segStart(stream,mime?{mimeType:mime}:{});const b=$('#btnRec');b.setAttribute('aria-pressed','true');
+ recTimer=setInterval(()=>{b.textContent='■ 停止 '+mmss(Date.now()-recStart)},1000);b.textContent='■ 停止 0:00'};
+
+function setupVoice(){
+ if(!isArtifact){
+  if(SR){$('#btnMic').hidden=false}
+  if(window.MediaRecorder&&navigator.mediaDevices){$('#btnRec').hidden=false}
+  $('#micNote').textContent=SR?'語音聽打要連網（Chrome／Edge）；離線請打字，或錄音存檔後再整理逐字稿。':'這個瀏覽器沒有語音聽打，請打字或錄音存檔。';
+  return}
+ $('#micNote').textContent='在 Claude 頁面內不能錄音；語音聽打可用時會出現按鈕。';
+ claude.use('dictation').then(d=>{if(!d)return;caps.dict=d;$('#btnMic').hidden=false;$('#micNote').textContent='語音聽打需取得主席同意。';
+  d.onFinal(({text})=>{addTx(text);ghost('')});d.onPartial(({text})=>ghost(text));d.onState(({state})=>setMic(state==='listening'))}).catch(()=>{});
+ claude.use('downloads').then(d=>{caps.dl=d}).catch(()=>{});
+ claude.use('sample').then(f=>{if(f){AI.sample=f;renderAIBtn();renderEditor()}}).catch(()=>{});
+}
+
+window.addEventListener('beforeunload',()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}});
+applyTheme();renderAll();setupVoice();renderAIBtn();
+if((location.protocol==='https:'||location.hostname==='localhost')&&!isArtifact){
+ [['manifest','manifest.webmanifest'],['apple-touch-icon','icon-192.png'],['icon','icon-192.png']].forEach(([r,h])=>{const l=document.createElement('link');l.rel=r;l.href=h;document.head.appendChild(l)});
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+}
+}
+</script>
+</body>
+</html>
