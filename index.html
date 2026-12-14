@@ -214,6 +214,14 @@ dialog.full #editor,dialog.full .menu{padding:16px}
  dialog.full{margin:0;width:100%;max-height:100dvh;height:100dvh;border-radius:0;border:0}
  .tx .e{grid-template-columns:4.2em minmax(0,1fr) auto}.tx .e time{grid-row:1}.tx .e .s{grid-column:2;grid-row:1}.tx .e .x{grid-column:3;grid-row:1}.tx .e [contenteditable]{grid-column:1/-1;grid-row:2}
 }
+.step{margin:4px 0 6px;font-size:15px;font-weight:600;color:var(--mute)}
+.cap{flex-direction:column}.cap textarea{font-size:18px;padding:12px 14px;border:2px solid var(--gold);border-radius:8px;min-height:64px;resize:none}
+.cap #capBtn{min-height:56px;font-size:18px;width:100%}
+.cap #capBtn.ready{background:var(--gold);border-color:var(--gold);color:#1b1404}
+.dghost{max-width:900px;margin:0 auto 6px;color:#f3f1e6;font-size:16px;background:rgba(0,0,0,.25);border-radius:8px;padding:6px 10px;max-height:4.6em;overflow:hidden}
+.dockrow .btn.rec{flex:2}
+.ac .said{font-size:15px;border-left:3px solid var(--good);padding:4px 10px;margin:0 0 10px;white-space:pre-wrap}
+@media(hover:none){.kbd{display:none}}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--field);color:#fff;padding:10px 18px;border-radius:8px;font-size:15px;z-index:9;opacity:0;transition:opacity .2s}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -261,8 +269,10 @@ dialog.full #editor,dialog.full .menu{padding:16px}
   <section class="view" id="v-live">
     <div class="phase" role="group" aria-label="階段"><button data-phase="ask" aria-pressed="true">① 統問：記題</button><button data-phase="answer" aria-pressed="false">② 統答：回答</button></div>
     <div class="tally" id="tally" aria-label="回答情形統計"></div>
+    <p class="step" id="stepSeat">① 誰在問？點委員</p>
     <div class="seats" id="seats" aria-label="提問委員（Alt+Shift+數字）"></div>
-    <form class="cap" id="capForm"><input type="text" id="capIn" autocomplete="off" enterkeyhint="next" aria-label="快速記題" placeholder="點委員，一句話記下問題"><button class="btn pri" type="submit">記下</button></form>
+    <p class="step" id="stepCap">② 按下方「開始聽打」說出問題，或直接打字</p>
+    <form class="cap" id="capForm"><textarea id="capIn" rows="2" autocomplete="off" enterkeyhint="done" aria-label="記題" placeholder="委員的問題會出現在這裡"></textarea><button class="btn pri" type="submit" id="capBtn">記成第 1 題</button></form>
     <details class="redl" id="redl" hidden><summary>紅線：不能退讓的事</summary><ol id="redlList"></ol></details>
     <div class="board" id="board"></div>
     <p class="hint" id="boardHint"></p>
@@ -274,11 +284,7 @@ dialog.full #editor,dialog.full .menu{padding:16px}
             <button data-scope="q" aria-pressed="true">本題</button>
             <button data-scope="all" aria-pressed="false">全部</button>
           </div>
-          <div class="row">
-            <label class="btn ai" id="btnAudioTx" hidden style="display:inline-flex;align-items:center">錄音檔轉逐字稿<input type="file" id="audioFile" accept="audio/*,.webm,.m4a,.mp3,.wav" hidden></label>
-          </div>
         </div>
-        <label class="chk" id="autoTxWrap" hidden style="margin:8px 0 0"><input type="checkbox" id="autoTx"> 錄音時每 15 秒自動轉寫成逐字稿（用 AI）</label>
         <div class="tx" id="tx" style="margin-top:10px"></div>
         <div class="row">
           <span style="font-size:14px;color:var(--mute)">發言：</span>
@@ -286,7 +292,7 @@ dialog.full #editor,dialog.full .menu{padding:16px}
             <button data-spk="c" aria-pressed="true" id="spkC">委員</button>
             <button data-spk="o" aria-pressed="false" id="spkO">我方</button>
           </div>
-          <span style="font-size:13px;color:var(--mute)">Alt+S 切換</span>
+          <span class="kbd" style="font-size:13px;color:var(--mute)">Alt+S 切換</span>
         </div>
         <form class="txin" id="txForm">
           <input type="text" id="txInput" placeholder="輸入一句話，按 Enter 記下（自動加時間）" aria-label="逐字稿輸入" autocomplete="off">
@@ -367,10 +373,9 @@ dialog.full #editor,dialog.full .menu{padding:16px}
 </main>
 
 <nav class="dock" aria-label="主要操作">
-  <div class="meter" id="meter" hidden title="麥克風音量"><i id="meterFill"></i></div>
+  <div class="dghost" id="dockGhost" hidden></div>
   <div class="dockrow">
-    <button class="btn mic rec" id="btnRec" aria-pressed="false" hidden>● 錄音</button>
-    <button class="btn mic" id="btnMic" aria-pressed="false" hidden>語音聽打</button>
+    <button class="btn mic rec" id="btnMic" aria-pressed="false">開始聽打</button>
     <button class="btn" id="btnSos" aria-expanded="false">急救句</button>
   </div>
 </nav>
@@ -404,7 +409,7 @@ dialog.full #editor,dialog.full .menu{padding:16px}
     <label class="chk"><input type="checkbox" id="aiRemember"> 記住在這台電腦的瀏覽器（不勾選則關掉網頁就清除）</label>
     <div class="grid2">
       <label class="f"><span>文字模型（建議回答、整理摘要）</span><input type="text" id="aiModel" list="aiModels"></label>
-      <label class="f"><span>語音轉文字模型（錄音檔轉逐字稿）</span><input type="text" id="aiStt" list="aiModels"></label>
+      <input type="hidden" id="aiStt">
     </div>
     <datalist id="aiModels"></datalist>
     <p class="note" style="margin-top:0">金鑰只存在這個瀏覽器，不會放進備份檔或會議紀錄。按「測試連線」會向 Google 讀取你的金鑰能用的模型清單。</p>
@@ -498,7 +503,7 @@ function ask(title,body,yes='確定'){return new Promise(res=>{const d=$('#dlg')
 
 const curQ=()=>S.qs.find(q=>q.id===S.cur);
 const bankOf=q=>q&&S.bank.find(b=>b.id===q.bankId);
-const memberName=m=>m?(m==='主席'?'主席':'委員'+m):'委員未記';
+const memberName=m=>m?(m==='主席'?'主席':'委員'+m):'委員？';
 let spk='c',scope='q';
 
 /* ---------- header ---------- */
@@ -557,13 +562,13 @@ function renderSheet(){const el=$('#ansSheet');const gs=groupsInOrder();const le
  el.innerHTML=`<div class="prog"><b>${left.length?'還有 '+left.length+' 組沒回答':'全部答完了'}</b><span style="color:var(--mute)">共 ${S.qs.length} 題，併成 ${gs.length} 組；強項先講、陷阱題放後面</span></div>`+
  gs.map((g,i)=>{const q0=g[0];const cur=g.some(q=>q.id===S.cur);const b=g.map(bankOf).find(Boolean);const st=gDone(g)?q0.rate:'none';
   return`<div class="ac${cur?' cur':''}${gDone(g)?' done':''}"><button class="hd" data-g="${q0.id}"><span class="k">${i+1}</span><span>第 ${g.map(q=>q.n).join('、')} 題：${esc(q0.topic||q0.ask||'未命名')}<br><small style="color:var(--mute)">${g.map(q=>esc(memberName(q.member))).join('、')}${q0.cat?'，'+CAT[q0.cat]:''}${b?'':'，現場新題'}</small></span><span class="st ${st}">${st==='none'?'待回答':RATE[st]}</span></button>
-  ${cur?`<div class="bd">${g.map(q=>q.ask&&q.ask!==q.topic?`<p class="ask">${esc(memberName(q.member))}：${esc(q.ask)}</p>`:'').join('')}${b?prepHTML(b):'<p class="note" style="margin:0 0 10px">題庫沒有這題，看紅線再回答。</p>'}
+  ${cur?`<div class="bd">${g.map(q=>q.ask&&q.ask!==q.topic?`<p class="ask">${esc(memberName(q.member))}：${esc(q.ask)}</p>`:'').join('')}${b?prepHTML(b):'<p class="note" style="margin:0 0 10px">題庫沒有這題，看紅線再回答。</p>'}${q0.answer?`<div class="said">已記下的回答：${esc(q0.answer)}</div>`:'<p class="note" style="margin:0 0 10px">回答時按「開始聽打」，說的話會記在這組。</p>'}
   <div class="rate">${[['good','順利'],['ok','尚可'],['poor','卡關']].map(([v,l])=>`<button data-v="${v}" aria-pressed="${st===v}">${l}</button>`).join('')}</div>
   <button class="btn edit" data-edit>補記回覆摘要／詳細</button></div>`:''}</div>`}).join('')}
 function nextOpen(){const gs=groupsInOrder();const g=gs.find(g=>!gDone(g));if(g){S.cur=g[0].id}}
 function renderBoard(){renderSeats();const ans=S.phase==='answer';
  document.querySelectorAll('[data-phase]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.phase===S.phase));
- $('#capForm').hidden=ans;$('#seats').hidden=ans;$('#board').hidden=ans;$('#ansSheet').hidden=!ans;if(ans)renderSheet();
+ capLabel();$('#stepSeat').hidden=ans;$('#stepCap').hidden=ans;$('#capForm').hidden=ans;$('#seats').hidden=ans;$('#board').hidden=ans;$('#ansSheet').hidden=!ans;if(ans)renderSheet();
  $('#board').innerHTML=S.qs.map(q=>`<button class="plot ${q.rate}${q.id===S.cur?' cur':''}" data-q="${q.id}" aria-label="第${q.n}題，${esc(q.topic||'未命名')}，${RATE[q.rate]}">
   ${q.commit?'<span class="flag">新承諾</span>':(q.follow.trim()?'<span class="flag">待追蹤</span>':'')}
   <span class="n">${q.n}${q.cat?`<span class="tag">${CAT[q.cat]}</span>`:''}</span><span class="who">${esc(memberName(q.member))}${q.mergeTo&&byId(q.mergeTo)?'，併第'+byId(q.mergeTo).n+'題':''}</span><span class="t">${esc(q.topic||q.ask||'（尚未記錄）')}</span><span class="bk">${bankOf(q)?'題庫：'+esc(bankOf(q).topic):'現場新題'}</span>
@@ -726,11 +731,15 @@ function newQ(bankId){const b=bankId&&S.bank.find(x=>x.id===bankId);const prev=c
  S.qs.push(q);S.cur=q.id;S.seeded=false;spk='c';save();renderAll();showTab('live');openEd();
  setTimeout(()=>{const t=document.querySelector(b?'[data-k=ask]':'[data-k=topic]');t&&t.focus()},30)}
 function matchBank(txt){let best=null,sc=0;S.bank.forEach(b=>{const s=(b.keys+','+b.topic).split(/[,，、]/).map(k=>k.trim()).filter(k=>k.length>1&&txt.includes(k)).length;if(s>sc){sc=s;best=b}});return best}
-$('#capForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#capIn');const t=inp.value.trim();if(!t)return;
+$('#capForm').addEventListener('submit',e=>{e.preventDefault();const inp=$('#capIn');const t=inp.value.trim();if(!t){toast(listening?'還沒聽到內容，請委員說完再按':'先按「開始聽打」或打字');return}
  const b=matchBank(t);const same=b&&S.qs.find(x=>x.bankId===b.id&&!x.mergeTo);
  const q={id:uid(),n:S.qs.length+1,at:Date.now(),member:S.seat||'',topic:t.length>18?t.slice(0,18)+'…':t,ask:t,bankId:b?b.id:'',cat:b?b.cat||'':'',answerer:'',role:'',answer:'',rate:'none',follow:'',commit:false,mergeTo:same?same.id:''};
- S.qs.push(q);S.cur=q.id;S.seeded=false;save();inp.value='';renderHead();renderLive();inp.focus();
+ S.qs.push(q);S.cur=q.id;S.seeded=false;S.tx.push({id:uid(),at:Date.now(),side:'c',who:memberName(q.member),text:t,qid:q.id});save();inp.value='';renderHead();renderLive();capLabel();if(!listening)inp.blur();
  toast(same?'第 '+q.n+' 題和第 '+same.n+' 題同一題庫，已併題（可在下方取消）':b?'第 '+q.n+' 題對應題庫：'+b.topic:'第 '+q.n+' 題是現場新題')});
+function capLabel(){const b=$('#capBtn');if(!b)return;const has=$('#capIn').value.trim();b.textContent='記成第 '+(S.qs.length+1)+' 題';b.classList.toggle('ready',!!has);
+ const s1=$('#stepSeat');if(s1)s1.textContent=S.seat?'① '+(S.seat==='主席'?'主席':'委員'+S.seat)+' 發問中（點別人可切換）':'① 誰在問？點委員'}
+$('#capIn').addEventListener('input',capLabel);
+$('#capIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#capForm').requestSubmit()}});
 function setPhase(ph){S.phase=ph;if(ph==='answer'){if(!S.meet.answerAt)S.meet.answerAt=Date.now();nextOpen()}save();renderLive();if(ph==='ask')$('#capIn').focus()}
 document.querySelectorAll('[data-phase]').forEach(b=>b.onclick=()=>setPhase(b.dataset.phase));
 $('#ansSheet').addEventListener('click',e=>{if(e.target.closest('[data-edit]'))return openEd();const h=e.target.closest('[data-g]');if(h){S.cur=h.dataset.g;save();renderLive();return}
@@ -818,7 +827,7 @@ function aiReady(){return!!aiEngine()}
 function aiLabel(){if(isArtifact)return AI.sample?'AI：Claude':'AI：無法使用';
  if(!AI.key)return'AI 設定';if(!navigator.onLine)return'AI：離線暫停';return'AI：'+AI.model}
 function renderAIBtn(){const b=$('#btnAI');b.textContent=aiLabel();const g=aiEngine()==='gemini';
- const at=$('#btnAudioTx');if(at)at.hidden=!g;$('#autoTxWrap').hidden=!(g&&!isArtifact&&window.MediaRecorder);
+
  if($('#aiPredict'))$('#aiPredict').hidden=!aiReady();if($('#aiReview'))renderReview()}
 function persistAI(){try{localStorage.setItem(AIKEY,JSON.stringify({model:AI.model,stt:AI.stt,key:AI.remember?AI.key:''}))}catch(_){}
  try{if(AI.remember||!AI.key)sessionStorage.removeItem(AIKEY);else sessionStorage.setItem(AIKEY,AI.key)}catch(_){}}
@@ -869,19 +878,6 @@ function aiSummarize(btn){const q=curQ();const lines=S.tx.filter(e=>e.qid===q.id
  if(!lines.trim()&&!q.answer.trim()){toast('這一題還沒有逐字稿可以整理');return}
  const prompt=`${ctxText()}\n\n以下是評選會第 ${q.n} 題的答詢逐字稿：\n委員提問：${q.topic} ${q.ask}\n${lines}\n${q.answer?'\n目前的回覆摘要草稿：'+q.answer:''}\n\n請寫成正式會議紀錄用的「本公司回覆摘要」：繁體中文、公文語氣、80 到 150 字、只寫逐字稿裡真的說過的內容，不要加入沒說的承諾。輸出格式固定兩段：\n回覆摘要：（內容）\n後續處理：（會後要補強或確認的事；沒有就寫「無」）`;
  aiRun(btn,'AI 整理的回覆摘要',prompt,'answer')}
-function blobB64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}
-async function transcribeBlob(blob,mime,live){const data=await blobB64(blob);
- const t=await gemini(AI.stt,[{inline_data:{mime_type:mime,data}},{text:'這是台灣政府標案評選會議的錄音'+(live?'片段':'')+'（繁體中文）。請逐字轉寫，區分發言人：評選委員標成「委員」，投標廠商標成「我方」，主持人標成「主席」。每一句一行，格式為「發言人：內容」。專有名詞：'+(S.bg.glossary||'（無）')+'。沒有人說話就回傳空白。不要摘要、不要其他說明。'}]).catch(e=>{if(live&&/沒有回傳/.test(e.message))return'';throw e});
- const q=curQ();let n=0;const base=Date.now();
- t.split('\n').map(l=>l.trim()).filter(Boolean).forEach((l,i)=>{const m=l.match(/^(委員|我方|主席)[^：:]{0,8}[：:]\s*(.+)$/);
-  S.tx.push({id:uid(),at:base+i,side:m?(m[1]==='我方'?'o':'c'):spk,who:m?l.split(/[：:]/)[0].trim():(live?'錄音':'錄音'),text:m?m[2]:l,qid:q?q.id:null});n++});
- if(n){save();renderTx()}return n}
-$('#audioFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
- if(f.size>18*1024*1024){toast('檔案超過 18MB，請先分段（每段約 30 分鐘內）');return}
- const lbl=$('#btnAudioTx');const old=lbl.firstChild.textContent;lbl.firstChild.textContent='轉寫中…';
- try{const mime=f.type||(f.name.endsWith('.m4a')?'audio/mp4':f.name.endsWith('.mp3')?'audio/mpeg':'audio/webm');
-  const n=await transcribeBlob(f,mime,false);const q=curQ();toast('已加入 '+n+' 句（標在第 '+(q?q.n:'—')+' 題，可再調整）')}
- catch(err){toast(aiErr(err))}finally{lbl.firstChild.textContent=old}};
 function openAI(){const d=$('#aiDlg');
  $('#aiMode').textContent=isArtifact?(AI.sample?'在 Claude 頁面裡，AI 由你的 Claude 帳號處理，不需要金鑰。第一次使用會先詢問你是否允許。要用 Gemini 金鑰，請改開離線版檔案。':'這個檢視不能使用 AI。'):
   'AI 是選用功能：連上網路並填入金鑰才會啟用；沒網路時其他功能照常運作。';
@@ -913,60 +909,43 @@ document.addEventListener('keydown',e=>{if(!e.altKey)return;const k=e.key.toLowe
  else if(e.code==='KeyS'){e.preventDefault();spk=spk==='c'?'o':'c';renderTx();$('#txInput').focus()}});
 
 /* ---------- voice ---------- */
-let listening=false,sr=null,rec=null,recChunks=[],recStart=0,recTimer=null;
-let meterCtx=null,meterRaf=0,meterStream=null,seg=null,segT=0;
-function startMeter(stream){stopMeter(false);try{meterCtx=new (window.AudioContext||window.webkitAudioContext)();const an=meterCtx.createAnalyser();an.fftSize=256;meterCtx.createMediaStreamSource(stream).connect(an);
- const buf=new Uint8Array(an.frequencyBinCount);$('#meter').hidden=false;
- const loop=()=>{an.getByteTimeDomainData(buf);let s=0;for(const v of buf){const x=(v-128)/128;s+=x*x}const db=20*Math.log10(Math.sqrt(s/buf.length)||1e-4);
-  const pct=Math.max(2,Math.min(100,(db+55)/55*100));const f=$('#meterFill');f.style.width=pct+'%';f.style.background=db>-6?'var(--poor)':db<-42?'var(--ok)':'var(--good)';meterRaf=requestAnimationFrame(loop)};loop()}catch(_){}}
-function stopMeter(all=true){cancelAnimationFrame(meterRaf);if(meterCtx){meterCtx.close().catch(()=>{});meterCtx=null}if(all&&meterStream){meterStream.getTracks().forEach(t=>t.stop());meterStream=null}$('#meter').hidden=true}
-function segStart(stream,opts){if(!$('#autoTx').checked||aiEngine()!=='gemini')return;let ch=[];seg=new MediaRecorder(stream,opts);
- seg.ondataavailable=e=>{if(e.data.size)ch.push(e.data)};
- seg.onstop=()=>{const b=new Blob(ch,{type:seg.mimeType});const mime=(seg.mimeType||'audio/webm').split(';')[0];if(b.size>3000)transcribeBlob(b,mime,true).catch(err=>toast(aiErr(err)));
-  if(rec&&rec.state==='recording')segStart(stream,opts)};
- seg.start();segT=setTimeout(()=>{if(seg&&seg.state==='recording')seg.stop()},15000)}
-function ghost(t){const g=$('#ghost');if(!g)return;g.hidden=!t;g.textContent=t||''}
+let listening=false,sr=null;
+function ghost(t){const g=$('#dockGhost');g.hidden=!t;g.textContent=t||''}
+function heard(text){text=String(text||'').trim();if(!text)return;
+ if(S.phase==='ask'){const i=$('#capIn');i.value=(i.value.trim()?i.value.trim()+'，':'')+text;capLabel();showTab('live');return}
+ const q=curQ();if(!q){addTx(text);return}const r=byId(rootOf(q))||q;spk='o';
+ r.answer=(r.answer.trim()?r.answer.trim()+'\n':'')+text;S.tx.push({id:uid(),at:Date.now(),side:'o',who:'我方',text,qid:r.id});S.seeded=false;save();renderLive()}
 async function consent(){if(S.meet.consent)return true;
- const ok=await ask('已取得主席同意了嗎？','評選會議通常不允許錄音或錄音轉文字。請先取得主席同意再開啟，未經同意請用打字記錄。','已取得同意');
+ const ok=await ask('已取得主席同意了嗎？','語音聽打會把聲音送到 Apple 或 Google 轉成文字，評選會議通常要先取得主席同意。未經同意請用打字記錄。','已取得同意');
  if(ok){S.meet.consent=true;save()}return ok}
-function setMic(on){listening=on;const b=$('#btnMic');b.setAttribute('aria-pressed',on);b.textContent=on?'停止聽打':'語音聽打';if(!on){ghost('');if(meterStream&&!(rec&&rec.state==='recording'))stopMeter()}}
+function setMic(on){listening=on;const b=$('#btnMic');b.setAttribute('aria-pressed',on);b.textContent=on?'■ 停止聽打':(SRok()?'開始聽打':'鍵盤聽寫');if(!on)ghost('')}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const SRok=()=>isArtifact?!!caps.dict:!!SR;
+function keyboardDictation(){showTab('live');if(S.phase==='ask'){const i=$('#capIn');i.focus();toast('按鍵盤上的麥克風開始說話')}else{openEd();setTimeout(()=>{const a=document.querySelector('[data-k=answer]');a&&a.focus()},50);toast('按鍵盤上的麥克風說出回答')}}
 $('#btnMic').onclick=async e=>{
+ if(!SRok())return keyboardDictation();
  if(isArtifact){const d=caps.dict;if(!d)return;
   if(listening){d.stop().catch(()=>{});return}
   if(!S.meet.consent){if(!await consent())return;toast('再按一次開始聽打');return}
-  d.start().catch(err=>{setMic(false);if(err&&err.code==='not_granted'){$('#btnMic').hidden=true;$('#micNote').textContent='沒有麥克風權限，請用打字記錄。'}});return}
+  d.start().catch(err=>{setMic(false);if(err&&err.code==='not_granted'){caps.dict=null;setMic(false);$('#micNote').textContent='沒有麥克風權限，請用鍵盤上的麥克風或打字。'}});return}
  if(listening){sr&&sr.stop();setMic(false);return}
  if(!await consent())return;
- if(!navigator.onLine){toast('瀏覽器語音聽打需要網路；離線時請打字，或用「錄音存檔」');return}
+ if(!navigator.onLine){toast('沒網路時網頁聽打不能用，改用鍵盤上的麥克風');return keyboardDictation()}
  sr=new SR();sr.lang='zh-TW';sr.continuous=true;sr.interimResults=true;
- sr.onresult=ev=>{let part='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal){addTx(r[0].transcript);}else part+=r[0].transcript}ghost(part)};
- sr.onerror=ev=>{if(ev.error==='not-allowed'){setMic(false);toast('沒有麥克風權限')}else if(ev.error==='network'){setMic(false);toast('語音聽打連不上網路，請改用打字')}};
+ sr.onresult=ev=>{let part='';for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal){heard(r[0].transcript)}else part+=r[0].transcript}ghost(part)};
+ sr.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){setMic(false);toast('沒有麥克風權限，改用鍵盤上的麥克風');keyboardDictation()}else if(ev.error==='network'){setMic(false);toast('聽打連不上網路，改用鍵盤上的麥克風');keyboardDictation()}};
  sr.onend=()=>{if(listening){try{sr.start()}catch(_){setMic(false)}}};
  try{sr.start();setMic(true)}catch(_){toast('無法開始聽打')}
- if(!rec||rec.state!=='recording')navigator.mediaDevices?.getUserMedia({audio:true}).then(st=>{if(!listening){st.getTracks().forEach(t=>t.stop());return}meterStream=st;startMeter(st)}).catch(()=>{})};
-$('#btnRec').onclick=async()=>{
- if(rec&&rec.state==='recording'){rec.stop();return}
- if(!await consent())return;
- let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(_){toast('沒有麥克風權限');return}
- const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
- rec=new MediaRecorder(stream,mime?{mimeType:mime}:{});recChunks=[];recStart=Date.now();
- rec.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
- rec.onstop=()=>{clearTimeout(segT);if(seg&&seg.state==='recording')seg.stop();stream.getTracks().forEach(t=>t.stop());clearInterval(recTimer);stopMeter(false);const b=$('#btnRec');b.setAttribute('aria-pressed','false');b.textContent='● 錄音';
-  const ext=(rec.mimeType||'').includes('mp4')?'m4a':'webm';const blob=new Blob(recChunks,{type:rec.mimeType});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fileBase()+'_錄音_'+hms(recStart).replace(/:/g,'')+'.'+ext;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('錄音已存檔')};
- rec.start(1000);startMeter(stream);segStart(stream,mime?{mimeType:mime}:{});const b=$('#btnRec');b.setAttribute('aria-pressed','true');
- recTimer=setInterval(()=>{b.textContent='■ 停止 '+mmss(Date.now()-recStart)},1000);b.textContent='■ 停止 0:00'};
+};
 
 function setupVoice(){
  if(!isArtifact){
-  if(SR){$('#btnMic').hidden=false}
-  if(window.MediaRecorder&&navigator.mediaDevices){$('#btnRec').hidden=false}
-  $('#micNote').textContent=SR?'語音聽打要連網（Chrome／Edge）；離線請打字，或錄音存檔後再整理逐字稿。':'這個瀏覽器沒有語音聽打，請打字或錄音存檔。';
+  setMic(false);
+  $('#micNote').textContent=SR?'聽打要連網。沒網路時，點輸入框，用鍵盤上的麥克風說話。':'這個瀏覽器沒有網頁聽打，請點輸入框，用鍵盤上的麥克風說話。';
   return}
- $('#micNote').textContent='在 Claude 頁面內不能錄音；語音聽打可用時會出現按鈕。';
- claude.use('dictation').then(d=>{if(!d)return;caps.dict=d;$('#btnMic').hidden=false;$('#micNote').textContent='語音聽打需取得主席同意。';
-  d.onFinal(({text})=>{addTx(text);ghost('')});d.onPartial(({text})=>ghost(text));d.onState(({state})=>setMic(state==='listening'))}).catch(()=>{});
+ setMic(false);$('#micNote').textContent='點輸入框，用鍵盤上的麥克風說話；Claude 的聽打可用時按鈕會改成「開始聽打」。';
+ claude.use('dictation').then(d=>{if(!d)return;caps.dict=d;setMic(false);$('#micNote').textContent='語音聽打需取得主席同意。';
+  d.onFinal(({text})=>{heard(text);ghost('')});d.onPartial(({text})=>ghost(text));d.onState(({state})=>setMic(state==='listening'))}).catch(()=>{});
  claude.use('downloads').then(d=>{caps.dl=d}).catch(()=>{});
  claude.use('sample').then(f=>{if(f){AI.sample=f;renderAIBtn();renderEditor()}}).catch(()=>{});
 }
